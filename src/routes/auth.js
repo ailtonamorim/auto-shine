@@ -107,7 +107,13 @@ router.post("/api/auth/logout", (_req, res) => {
   res.status(204).end();
 });
 
-router.get("/api/auth/me", (req, res) => res.json({ authenticated: Boolean(req.user), user: req.user || null }));
+router.get("/api/auth/me", require("../middlewares/auth").autenticarUsuario, (req, res) =>
+  res.json({ authenticated: true, user: {
+    id: req.usuario.id,
+    nome: req.usuario.nome,
+    email: req.usuario.email,
+  } }),
+);
 router.get("/api/auth/config", (_req, res) => res.json({ googleOAuthConfigured }));
 
 router.post("/api/auth/signup", limitarAuth, async (req, res) => {

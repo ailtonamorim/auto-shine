@@ -5384,6 +5384,9 @@ function initAuthPage() {
   const cpfInput = document.getElementById("signup-cpf");
   const cpfValidationMsg = document.getElementById("cpf-validation-msg");
   const phoneInput = document.getElementById("signup-phone");
+  const signupPasswordInput = document.getElementById("signup-password");
+  const signupPasswordConfirmInput = document.getElementById("signup-password-confirm");
+  const signupPasswordValidationMsg = document.getElementById("signup-password-validation-msg");
   const switchLogin = document.getElementById("switch-login");
   const switchSignup = document.getElementById("switch-signup");
   const loginPanel = document.getElementById("login-panel");
@@ -5581,6 +5584,35 @@ function initAuthPage() {
   });
   cpfInput.addEventListener("blur", validateCpfField);
   phoneInput.addEventListener("input", () => { phoneInput.value = formatPhone(phoneInput.value); });
+
+  function setSignupPasswordValidation(message, state = "") {
+    if (!signupPasswordValidationMsg) return;
+    signupPasswordValidationMsg.textContent = message || "";
+    signupPasswordValidationMsg.className = `empty-copy validation-msg${state ? ` is-${state}` : ""}`;
+  }
+
+  function validarSenhaCadastro() {
+    if (!signupPasswordInput) return true;
+    const senha = signupPasswordInput.value;
+    if (!senha) {
+      setSignupPasswordValidation("");
+      return true;
+    }
+    const erro = AutoShinePassword.erroSenha(senha);
+    if (erro) {
+      setSignupPasswordValidation(erro, "invalid");
+      return false;
+    }
+    if (signupPasswordConfirmInput?.value && signupPasswordConfirmInput.value !== senha) {
+      setSignupPasswordValidation("As senhas não coincidem.", "invalid");
+      return false;
+    }
+    setSignupPasswordValidation("Senha válida.", "valid");
+    return true;
+  }
+
+  signupPasswordInput?.addEventListener("input", validarSenhaCadastro);
+  signupPasswordConfirmInput?.addEventListener("input", validarSenhaCadastro);
 
   loginForm.addEventListener("submit", guardAction(async (event) => {
     event.preventDefault();

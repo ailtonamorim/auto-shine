@@ -7,10 +7,24 @@ const dotenv = require("dotenv");
 
 dotenv.config();
 
-const requiredConfig = ["JWT_SECRET", "SESSION_SECRET", "ADMIN_LOGIN", "ADMIN_SENHA"];
+const requiredConfig = [
+  "JWT_SECRET",
+  "SESSION_SECRET",
+  "ADMIN_LOGIN",
+  "ADMIN_SENHA",
+  "DATA_ENCRYPTION_KEY",
+  "DATA_INDEX_KEY",
+];
 const missingConfig = requiredConfig.filter((key) => !process.env[key]);
 if (missingConfig.length) {
   console.error(`Configuracao obrigatoria ausente: ${missingConfig.join(", ")}. Confira o arquivo .env.`);
+  process.exit(1);
+}
+const { validarChavesCriptograficas } = require("./src/utils/crypto");
+try {
+  validarChavesCriptograficas();
+} catch (err) {
+  console.error(`Configuracao criptografica invalida: ${err.message}`);
   process.exit(1);
 }
 
@@ -68,7 +82,18 @@ app.use(session({
   secret: process.env.SESSION_SECRET,
   resave: false,
   saveUninitialized: false,
-  cookie: { httpOnly: true, sameSite: "lax", maxAge: 1000 * 60 * 60 * 24 },
+  cookie: {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: (() => {
+      const minutos = Number(process.env.SESSION_MAX_MINUTES ?? 15);
+      if (!Number.isInteger(minutos) || minutos < 1 || minutos > 1440) {
+        throw new Error("SESSION_MAX_MINUTES deve ser um numero inteiro entre 1 e 1440.");
+      }
+      return minutos * 60 * 1000;
+    })(),
+  },
 }));
 
 app.use(passport.initialize());

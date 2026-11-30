@@ -17,6 +17,7 @@ const AuthContext = createContext<AuthContextData>({} as AuthContextData);
 
 const TOKEN_KEY = "@autoshine:token";
 const USUARIO_KEY = "@autoshine:usuario";
+const EXPIRA_EM_KEY = "@autoshine:expiraEm";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [estado, setEstado] = useState<AuthState>({
@@ -30,9 +31,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const token = await AsyncStorage.getItem(TOKEN_KEY);
         const usuarioJson = await AsyncStorage.getItem(USUARIO_KEY);
-        if (token && usuarioJson) {
+        const expiraEm = Number(await AsyncStorage.getItem(EXPIRA_EM_KEY));
+        if (token && usuarioJson && expiraEm > Date.now()) {
           setEstado({ token, usuario: JSON.parse(usuarioJson), carregando: false });
         } else {
+          await Promise.all([
+            AsyncStorage.removeItem(TOKEN_KEY),
+            AsyncStorage.removeItem(USUARIO_KEY),
+            AsyncStorage.removeItem(EXPIRA_EM_KEY),
+          ]);
           setEstado((prev) => ({ ...prev, carregando: false }));
         }
       } catch {
@@ -43,14 +50,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   async function login(token: string, usuario: Usuario) {
+    const payloadPart = token.split(".")[1];
+    let expiraEm = Date.now() + 15 * 60 * 1000;
+    if (payloadPart) {
+      try {
+        const payload = JSON.parse(atob(payloadPart.replace(/-/g, "+").replace(/_/g, "/")));
+        if (typeof payload.exp === "number") expiraEm = payload.exp * 1000;
+      } catch {}
+    }
     await AsyncStorage.setItem(TOKEN_KEY, token);
     await AsyncStorage.setItem(USUARIO_KEY, JSON.stringify(usuario));
+    await AsyncStorage.setItem(EXPIRA_EM_KEY, String(expiraEm));
     setEstado({ token, usuario, carregando: false });
   }
 
   async function logout() {
-    await AsyncStorage.removeItem(TOKEN_KEY);
-    await AsyncStorage.removeItem(USUARIO_KEY);
+    await Promise.all([
+      AsyncStorage.removeItem(TOKEN_KEY),
+      AsyncStorage.removeItem(USUARIO_KEY),
+      AsyncStorage.removeItem(EXPIRA_EM_KEY),
+    ]);
     setEstado({ token: null, usuario: null, carregando: false });
   }
 
