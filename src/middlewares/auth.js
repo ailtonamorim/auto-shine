@@ -2,6 +2,14 @@ const jwt = require("jsonwebtoken");
 const prisma = require("../config/database");
 const { jwtSecret } = require("../utils/tokens");
 
+function duracaoSessaoMs() {
+  const minutos = Number(process.env.SESSION_MAX_MINUTES ?? 15);
+  if (!Number.isInteger(minutos) || minutos < 1 || minutos > 1440) {
+    throw new Error("SESSION_MAX_MINUTES deve ser um numero inteiro entre 1 e 1440.");
+  }
+  return minutos * 60 * 1000;
+}
+
 const authCookieName = "autoshine_auth";
 const protectedClientPages = new Set(["agendamento.html", "favoritos.html", "meus-agendamentos.html", "perfil-usuario.html"]);
 const protectedPartnerPages = new Set(["perfil-dono.html"]);
@@ -33,11 +41,12 @@ function papelDoToken(payload) {
 }
 
 function setAuthCookie(res, token) {
+  const maxAge = duracaoSessaoMs();
   res.cookie(authCookieName, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
-    maxAge: 7 * 24 * 60 * 60 * 1000,
+    maxAge,
     path: "/",
   });
 }
