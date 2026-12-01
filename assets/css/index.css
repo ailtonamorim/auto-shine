@@ -281,6 +281,8 @@ body {
     .hero {
         justify-content: flex-start;
         min-height: 100vh;
+        /* O carro sangra para fora da tela de propósito; isso evita a rolagem lateral. */
+        overflow-x: clip;
     }
     
     .hero-container {

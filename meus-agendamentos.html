@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AutoShine — Meus Agendamentos</title>
-  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Montserrat:wght@400;500;600;900&display=swap" rel="stylesheet" />
+  <title>LavaJá — Meus Agendamentos</title>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Montserrat:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/tokens.css" />
   <link rel="stylesheet" href="assets/css/styles.css" />
   <link rel="stylesheet" href="assets/css/integracao.css" />
   <script src="assets/js/tema.js"></script>
@@ -13,7 +14,7 @@
 <body data-page="meus-agendamentos">
   <header class="topbar container">
     <a class="logo" href="index.html" aria-label="LavaJá - página inicial">LavaJá</a>
-    <button class="nav-toggle" aria-label="Abrir menu" aria-expanded="false">
+    <button class="nav-toggle" type="button" aria-label="Abrir menu" aria-expanded="false">
       <span class="nav-toggle-bar"></span>
       <span class="nav-toggle-bar"></span>
       <span class="nav-toggle-bar"></span>
@@ -21,11 +22,11 @@
     <nav class="main-nav" id="main-nav">
       <a href="index.html">Início</a>
       <a href="servicos.html">Serviços</a>
-      <a href="favoritos.html" id="link-favoritos">Favoritos</a>
+      <a href="favoritos.html" id="link-favoritos" class="hidden">Favoritos</a>
       <a href="mapa.html">Mapa</a>
       <a href="meus-agendamentos.html" id="link-agendamentos" class="active" aria-current="page">Agendamentos</a>
-      <a href="cadastro.html?mode=login" class="btn-acessar" id="btn-acessar">Acessar</a>
     </nav>
+    <a href="cadastro.html?mode=login" class="btn btn-primary btn-acessar header-access" id="btn-acessar">Acessar</a>
   </header>
 
   <main class="container reveal-root">

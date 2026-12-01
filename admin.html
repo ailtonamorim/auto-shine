@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AutoShine — Painel Admin</title>
+  <title>LavaJá — Painel Admin</title>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Montserrat:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/tokens.css" />
   <link rel="stylesheet" href="assets/css/styles.css" />
   <link rel="stylesheet" href="assets/css/integracao.css" />
   <script src="assets/js/tema.js"></script>
@@ -12,11 +14,24 @@
 <body data-page="admin">
   <div class="bg-decor"></div>
 
+  <!-- Cabeçalho fixo: logo e tema já na tela de login; sessão e "Sair" só depois de entrar. -->
+  <header class="admin-topbar">
+    <div class="admin-topbar-brand">
+      <a class="logo" href="index.html" aria-label="LavaJá - página inicial">LavaJá</a>
+      <span class="admin-badge">Admin</span>
+    </div>
+    <div class="admin-topbar-actions">
+      <span id="admin-session-label" class="empty-copy hidden"></span>
+      <button id="admin-logout-btn" class="btn btn-ghost hidden" type="button">Sair</button>
+      <span class="admin-theme-slot" data-theme-slot></span>
+    </div>
+  </header>
+
   <!-- AUTH SHELL -->
   <div id="admin-auth-shell" class="admin-auth-wrap">
     <div class="admin-login-card panel">
       <div class="admin-login-header">
-        <h1>AutoShine <span class="admin-badge">Admin</span></h1>
+        <h1>Acesso administrativo</h1>
         <p class="empty-copy">Acesso restrito a administradores do sistema.</p>
       </div>
       <form id="admin-login-form" class="booking-form" novalidate>
@@ -36,15 +51,6 @@
 
   <!-- MANAGEMENT SHELL -->
   <div id="admin-management-shell" class="hidden">
-    <header class="admin-topbar">
-      <div class="admin-topbar-brand">
-        <span class="admin-topbar-title">AutoShine <span class="admin-badge">Admin</span></span>
-      </div>
-      <div class="admin-topbar-actions">
-        <span id="admin-session-label" class="empty-copy"></span>
-        <button id="admin-logout-btn" class="btn btn-ghost" type="button">Sair</button>
-      </div>
-    </header>
 
     <main class="container admin-main">
       <nav class="panel admin-tabs" aria-label="Módulos administrativos">
