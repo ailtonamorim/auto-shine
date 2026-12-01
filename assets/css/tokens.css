@@ -1,0 +1,177 @@
+/* =========================================================
+   TOKENS LAVAJÁ — fonte única de cores, sombras e raios.
+   Carregue este arquivo ANTES de qualquer outro CSS.
+   Tema escuro = padrão (:root). Tema claro = html[data-theme="light"].
+   Para criar uma cor nova, defina-a aqui nos DOIS blocos.
+   ========================================================= */
+
+:root {
+  --bg: #05070b;
+  --bg-soft: #0b1320;
+  --card: #0f1724;
+  --text: #f7f9ff;
+  --muted: #a3adbf;
+  --line: #1d293c;
+  --blue: #2f7fff;
+  --blue-strong: #1362ff;
+  --white: #ffffff;
+  /* Escala de arredondamento */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
+  --radius: var(--radius-lg);
+  /* Escala de tipografia (nada abaixo de 12px) */
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.875rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.375rem;
+  --fs-2xl: 1.75rem;
+  --fs-3xl: 2rem;
+  --shadow: 0 14px 45px rgba(0, 0, 0, 0.35);
+  --card-alt: #121d2d;
+  --surface: #0d1626;
+  --surface-strong: #162033;
+  --surface-soft: rgba(255, 255, 255, 0.02);
+  --text-strong: #ffffff;
+  --line-soft: rgba(157, 195, 255, 0.1);
+  --blue-soft: rgba(47, 127, 255, 0.15);
+  --blue-soft-strong: rgba(47, 127, 255, 0.35);
+  --blue-soft-alt: rgba(100, 160, 255, 0.12);
+  --page-gradient: radial-gradient(circle at 0% 0%, #102446 0, transparent 40%),
+    radial-gradient(circle at 85% 10%, #0f2f5d 0, transparent 35%),
+    var(--bg);
+  --hero-bg: linear-gradient(145deg, rgba(14, 22, 38, 0.97), rgba(6, 11, 20, 0.97));
+  --chip-bg: #0d1728;
+  --chip-border: #273a58;
+  --chip-hover: rgba(47, 127, 255, 0.14);
+  --chip-color: #9dc3ff;
+  --chip-color-strong: #c8deff;
+  --link-color: #9dc3ff;
+  --link-hover: #ffffff;
+  --label-color: #c8daff;
+  --brand-gradient-start: #ffffff;
+  --brand-gradient-end: #9dc3ff;
+  --input-bg: #0d1626;
+  --input-border: #1d2b40;
+  --input-autofill: #0d1626;
+  --btn-secondary-bg: #162033;
+  --btn-secondary-border: #22324d;
+  --btn-ghost-border: #2a3d5b;
+  --btn-google-bg: #ffffff;
+  --btn-google-text: #0f1724;
+  --btn-google-border: #d7dce5;
+  --success: #38c378;
+  --warning: #ffd269;
+  --danger: #e53e3e;
+  --danger-soft: rgba(220, 60, 60, 0.15);
+  --success-soft: rgba(56, 195, 120, 0.08);
+  --warning-soft: rgba(255, 193, 87, 0.12);
+  --favorite-btn-bg: rgba(10, 16, 24, 0.78);
+  --favorite-btn-color: #f7f9ff;
+  --favorite-btn-hover-bg: rgba(47, 127, 255, 0.16);
+  --favorite-btn-hover-border: rgba(47, 127, 255, 0.5);
+  --overlay-surface: #101f36;
+  --overlay-text: #f3f7ff;
+  --overlay-border: rgba(137, 169, 214, 0.3);
+  --overlay-card: rgba(7, 16, 29, 0.62);
+  --overlay-muted: #bac9df;
+  --overlay-accent: #9ac0ff;
+  --admin-surface: rgba(13, 22, 38, 0.88);
+  --admin-topbar: rgba(15, 23, 36, 0.96);
+  --admin-border: rgba(157, 195, 255, 0.16);
+  --admin-hover: rgba(47, 127, 255, 0.08);
+  --admin-text-strong: #f5f9ff;
+  --admin-text: #d3e2ff;
+  --panel-bg: #060d19;
+  --panel-bg-alt: #0c172a;
+  --panel-card: var(--overlay-surface);
+  --panel-line: rgba(137, 169, 214, 0.2);
+  --panel-shadow: 0 8px 30px rgba(3, 8, 17, 0.35);
+  --favorite-active: var(--warning);
+}
+
+html[data-theme="dark"] { color-scheme: dark; }
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #edf4ff;
+  --bg-soft: #edf5ff;
+  --card: #ffffff;
+  --card-alt: #f4f8ff;
+  --surface: #f7faff;
+  --surface-strong: #eef3ff;
+  --surface-soft: rgba(17, 24, 39, 0.02);
+  --text: #1d2733;
+  --text-strong: #0f172a;
+  --muted: #55657b;
+  --line: rgba(15, 23, 36, 0.1);
+  --line-soft: rgba(15, 23, 36, 0.08);
+  --blue: #2f7fff;
+  --blue-strong: #1362ff;
+  --blue-soft: rgba(47, 127, 255, 0.09);
+  --blue-soft-strong: rgba(47, 127, 255, 0.18);
+  --blue-soft-alt: rgba(47, 127, 255, 0.08);
+  --white: #ffffff;
+  --page-gradient: radial-gradient(circle at 0% 0%, rgba(167, 197, 255, 0.9) 0%, transparent 35%),
+    radial-gradient(circle at 85% 10%, rgba(140, 180, 255, 0.55) 0%, transparent 30%),
+    var(--bg);
+  --hero-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.95), rgba(240, 246, 255, 0.98));
+  --chip-bg: #f2f7ff;
+  --chip-border: #d7e2f7;
+  --chip-hover: rgba(47, 127, 255, 0.09);
+  --chip-color: #2456c8;
+  --chip-color-strong: #1c3f8d;
+  --link-color: #2456c8;
+  --link-hover: #183b7d;
+  --label-color: #1d4aa8;
+  --brand-gradient-start: #1d4aa8;
+  --brand-gradient-end: #79a8ff;
+  --shadow: 0 12px 30px rgba(38, 63, 92, 0.12);
+  --input-bg: #f7faff;
+  --input-border: #d8e2f2;
+  --input-autofill: #f7faff;
+  --btn-secondary-bg: #f2f7ff;
+  --btn-secondary-border: #dfe9fb;
+  --btn-ghost-border: #d2dcec;
+  --btn-google-bg: #ffffff;
+  --btn-google-text: #1c2430;
+  --btn-google-border: #dfe7f6;
+  --success: #147949;
+  --warning: #946000;
+  --danger: #bd2333;
+  --danger-soft: rgba(211, 61, 61, 0.08);
+  --success-soft: rgba(30, 159, 96, 0.08);
+  --warning-soft: rgba(208, 138, 0, 0.08);
+  --favorite-btn-bg: rgba(255, 255, 255, 0.96);
+  --favorite-btn-color: #1d2733;
+  --favorite-btn-hover-bg: rgba(47, 127, 255, 0.08);
+  --favorite-btn-hover-border: rgba(47, 127, 255, 0.28);
+  --overlay-surface: #ffffff;
+  --overlay-text: #1d2733;
+  --overlay-border: rgba(15, 23, 36, 0.14);
+  --overlay-card: #f5f8ff;
+  --overlay-muted: #55657b;
+  --overlay-accent: #2456c8;
+  --admin-surface: #ffffff;
+  --admin-topbar: rgba(255, 255, 255, 0.96);
+  --admin-border: rgba(15, 23, 36, 0.1);
+  --admin-hover: rgba(47, 127, 255, 0.06);
+  --admin-text-strong: #0f172a;
+  --admin-text: #34445a;
+  --favorite-active: #d08a00;
+  --panel-bg: var(--bg);
+  --panel-bg-alt: var(--surface);
+  --panel-card: var(--card);
+  --panel-line: #d8e2f2;
+  --panel-shadow: 0 8px 30px rgba(38, 63, 92, 0.1);
+
+  /* Página inicial (index.css define a versão escura desses tokens). */
+  --bg-dark: #edf4ff;
+  --text-light: #162b49;
+  --accent: #164383;
+  --overlay-color-start: rgba(237,244,255,.94);
+  --overlay-color-end: rgba(237,244,255,.78);
+}

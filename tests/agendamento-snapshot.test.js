@@ -230,7 +230,7 @@ function renderDashboard(rows) {
     parseScheduleTimes:()=>['10:00'],parseScheduleDays:()=>['0','1','2','3','4','5','6'],
     defaultBookingTimes:[],defaultScheduleDays:[],
     // Notificações do parceiro (Diego) vivem no escopo da página; o teste começa sem nenhuma.
-    partnerNotifications:[],unreadPartnerNotifications:0,
+    partnerNotifications:[],unreadPartnerNotifications:0,unreadBookingChanges:0,
     escapeHtml:ui.escapeHtml,
     bookingRevenue:ui.bookingRevenue,bookingRevenueLabel:ui.bookingRevenueLabel,bookingServiceName:ui.bookingServiceName,
   });

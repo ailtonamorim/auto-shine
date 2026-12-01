@@ -46,7 +46,7 @@
   background: linear-gradient(135deg, var(--blue), var(--blue-strong));
   color: var(--white);
   font-weight: 800;
-  font-size: 1.4rem;
+  font-size: var(--fs-xl);
   flex-shrink: 0;
   border: none;
   overflow: hidden;
@@ -63,7 +63,7 @@
 
 .profile-user-kicker {
   display: inline-block;
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
@@ -71,7 +71,7 @@
 }
 
 .profile-user-card h1 {
-  font-size: 1.2rem;
+  font-size: var(--fs-lg);
 }
 
 .profile-user-menu {
@@ -86,7 +86,7 @@
   color: var(--muted);
   text-align: left;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   font: inherit;
   font-weight: 600;
@@ -129,7 +129,7 @@
   gap: 16px;
   padding: 14px 12px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-md);
   background: var(--surface-soft);
   position: relative;
 }
@@ -167,7 +167,7 @@
 
 .btn-small {
   padding: 8px 12px;
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
 }
 
 .profile-form-actions {
@@ -215,10 +215,10 @@
 .profile-address-badge {
   display: inline-flex;
   padding: 4px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--success-soft);
   color: var(--success);
-  font-size: 0.7rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
 }
 
@@ -246,7 +246,7 @@
 
 .info-card-label {
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }

@@ -4,21 +4,19 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LavaJá | Painel da empresa</title>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Montserrat:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/tokens.css" />
   <link rel="stylesheet" href="assets/css/styles.css" />
-  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Montserrat:wght@400;500;600;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/integracao.css" />
+  <link rel="stylesheet" href="assets/css/painel.css" />
   <script src="assets/js/tema.js"></script>
   <script src="assets/js/menu-perfil.js"></script>
 </head>
 <body data-page="cadastro-dono">
   <div class="bg-decor"></div>
-  <header class="topbar container">
-    <a class="brand" href="cadastro-dono.html">
-      <span>LavaJá</span>
-    </a>
-
+  <header class="topbar container partner-topbar">
+    <a class="logo" href="cadastro-dono.html" aria-label="LavaJá - painel do parceiro">LavaJá</a>
     <nav class="main-nav" id="main-nav" aria-label="Navegação do parceiro" hidden></nav>
-  
     <p class="partner-header-tag">Painel do parceiro</p>
   </header>
 
@@ -105,12 +103,6 @@
         <p id="owner-session-label" class="empty-copy"></p>
         <button id="owner-logout-btn" class="btn btn-ghost" type="button">Sair</button>
       </div>
-
-      <nav class="panel partner-tabs reveal-item" aria-label="Seções do painel">
-        <button class="partner-tab active" data-partner-tab="dashboard" type="button">Dashboard</button>
-        <button class="partner-tab" data-partner-tab="estabelecimento" type="button">Meu lava-jato</button>
-        <button class="partner-tab" data-partner-tab="agendamentos" type="button">Agendamentos</button>
-      </nav>
 
       <section class="partner-tab-panel" data-partner-panel="dashboard">
         <div id="partner-dashboard-root" class="owner-dashboard-shell">

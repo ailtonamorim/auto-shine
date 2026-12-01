@@ -733,7 +733,8 @@ function updatePartnerNavState() {
   document.querySelectorAll("[data-partner-session-link]").forEach((item) => item.remove());
   if (partnerLogged) {
     document.querySelectorAll('header a[href*="cadastro-dono.html"]').forEach((link) => {
-      if (!link.closest(".main-nav")) link.remove();
+      // O logo também aponta para o painel e precisa continuar visível.
+      if (!link.closest(".main-nav") && !link.matches(".logo, .brand")) link.remove();
     });
   }
 
@@ -742,8 +743,7 @@ function updatePartnerNavState() {
         ["Painel", "cadastro-dono.html#dashboard"],
         ["Dados do parceiro", "#conta", "conta"],
         ["Minhas lojas", "#lojas", "lojas"],
-        ["Perfil da loja", "#perfil-loja", "perfil-loja"],
-        ["Serviços", "#servicos", "servicos"],
+        ["Preferências", "#preferencias", "preferencias"],
       ]
     : [
         ["Dashboard", "#dashboard", "dashboard"],
@@ -840,7 +840,7 @@ function initializeSiteFooter() {
       </section>
       <section>
         <h3>${partnerLogged ? "Sua empresa" : "Para Você"}</h3>
-        <nav class="footer-links" aria-label="Links do AutoShine">
+        <nav class="footer-links" aria-label="Links do LavaJá">
           ${partnerLogged ? `
           <a href="cadastro-dono.html">Dashboard</a>
           <a href="cadastro-dono.html?tab=estabelecimento">Meu lava-jato</a>
@@ -868,7 +868,7 @@ function initializeSiteFooter() {
       </section>
     </div>
     <div class="container footer-small">
-      <span>&copy; ${year} AutoShine. Todos os direitos reservados.</span>
+      <span>&copy; ${year} LavaJá. Todos os direitos reservados.</span>
       <span>Servi&ccedil;os automotivos, agendamentos e avalia&ccedil;&otilde;es em um s&oacute; lugar.</span>
     </div>
   `;
@@ -1826,7 +1826,6 @@ async function initPartnerPage() {
     !scheduleTimesInput || !submitButton
   ) return;
 
-  const tabButtons = managementShell.querySelectorAll("[data-partner-tab]");
   const tabPanels = managementShell.querySelectorAll("[data-partner-panel]");
   const cancelEditButton = document.getElementById("partner-cancel-edit");
   const shopEditor = document.getElementById("partner-shop-editor");
@@ -1852,8 +1851,22 @@ async function initPartnerPage() {
   let partnerReports = [];
   let partnerAttachmentObjectUrls = [];
   let unreadPartnerNotifications = 0;
+  let unreadBookingChanges = 0;
   let selectedDashboardShopId = "";
   let ownerSidebarCollapsed = localStorage.getItem("autoshine:owner-sidebar-collapsed") === "1";
+
+  function updateBookingsNavBadge() {
+    const link = document.querySelector('.topbar .main-nav [data-go-tab="agendamentos"]');
+    if (!link) return;
+    link.querySelector(".nav-badge")?.remove();
+    link.removeAttribute("aria-label");
+    if (!unreadBookingChanges) return;
+    const badge = document.createElement("span");
+    badge.className = "nav-badge";
+    badge.textContent = String(unreadBookingChanges);
+    link.append(" ", badge);
+    link.setAttribute("aria-label", `Agendamentos, ${unreadBookingChanges} novas alterações`);
+  }
 
   function syncShopView() {
     const showEditor = shopEditorOpen || (shopsLoaded && !cachedShops.length);
@@ -1878,12 +1891,13 @@ async function initPartnerPage() {
     submitButton.textContent = editing ? "Salvar alterações" : "Publicar lava jato";
   }
 
+  // A navegação do painel fica no menu do topo (e no menu lateral da visão geral).
   function switchTab(name) {
-    tabButtons.forEach((t) => {
-      const active = t.dataset.partnerTab === name;
-      t.classList.toggle("active", active);
-      if (active) t.setAttribute("aria-current", "page");
-      else t.removeAttribute("aria-current");
+    document.querySelectorAll(".topbar .main-nav [data-go-tab]").forEach((link) => {
+      const active = link.dataset.goTab === name;
+      link.classList.toggle("active", active);
+      if (active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
     });
     tabPanels.forEach((p) => p.classList.toggle("hidden", p.dataset.partnerPanel !== name));
     syncShopView();
@@ -1895,9 +1909,6 @@ async function initPartnerPage() {
     document.getElementById("partner-overview-title")?.focus({ preventScroll: true });
   });
 
-  tabButtons.forEach((tab) => {
-    tab.addEventListener("click", () => switchTab(tab.dataset.partnerTab));
-  });
 
   document.addEventListener("click", (event) => {
     const goTabBtn = event.target.closest("[data-go-tab]");
@@ -2055,6 +2066,23 @@ async function initPartnerPage() {
     } catch (err) {
       if (list) list.innerHTML = `<p class="owner-notifications-empty">${escapeHtml(err.message || "Erro ao carregar denúncias.")}</p>`;
     }
+  }
+
+  // Ícones do painel do parceiro: traço simples, herdam a cor do texto (currentColor).
+  const partnerIconPaths = {
+    overview: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    services: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+    flag: '<path d="M5 21V4h11l-1 4 1 4H5"/>',
+    edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>',
+    money: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.3-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.5 3.5 5.2"/>',
+    sidebar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+  };
+
+  function partnerIcon(name) {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${partnerIconPaths[name] || ""}</svg>`;
   }
 
   function renderPartnerDashboard() {
@@ -2237,16 +2265,16 @@ async function initPartnerPage() {
         <aside class="owner-dashboard-sidebar">
           <div class="owner-dashboard-brand">
             <span></span>
-            <strong>AutoShine</strong>
-            <button class="owner-sidebar-toggle" type="button" data-dashboard-toggle-sidebar aria-label="Recolher menu" aria-expanded="${ownerSidebarCollapsed ? "false" : "true"}">|||</button>
+            <strong>LavaJá</strong>
+            <button class="owner-sidebar-toggle" type="button" data-dashboard-toggle-sidebar aria-label="${ownerSidebarCollapsed ? "Expandir menu" : "Recolher menu"}" title="${ownerSidebarCollapsed ? "Expandir menu" : "Recolher menu"}" aria-expanded="${ownerSidebarCollapsed ? "false" : "true"}">${partnerIcon("sidebar")}</button>
           </div>
           <nav aria-label="Atalhos do dashboard">
-            <button class="owner-dashboard-nav active" type="button" data-go-tab="dashboard"><span class="owner-nav-icon">DS</span><span>Visão geral</span></button>
-            <button class="owner-dashboard-nav" type="button" data-go-tab="agendamentos"><span class="owner-nav-icon">AG</span><span>Agendamentos</span></button>
-            <button class="owner-dashboard-nav" type="button" data-go-tab="estabelecimento"><span class="owner-nav-icon">SV</span><span>Serviços</span></button>
-            <a class="owner-dashboard-nav" href="${reviewsUrl}"><span class="owner-nav-icon">AV</span><span>Avaliações</span></a>
-            <button class="owner-dashboard-nav" type="button" data-open-partner-reports><span class="owner-nav-icon">DE</span><span>Denúncias</span></button>
-            <button class="owner-dashboard-nav" type="button" data-dashboard-edit-shop="${escapeHtml(lojaId)}"><span class="owner-nav-icon">ED</span><span>Editar lava-jato</span></button>
+            <button class="owner-dashboard-nav active" type="button" data-go-tab="dashboard" aria-current="page" title="Visão geral"><span class="owner-nav-icon">${partnerIcon("overview")}</span><span>Visão geral</span></button>
+            <button class="owner-dashboard-nav" type="button" data-go-tab="agendamentos" title="Agendamentos"><span class="owner-nav-icon">${partnerIcon("calendar")}${unreadBookingChanges ? `<b class="owner-nav-badge" aria-label="${unreadBookingChanges} novas alterações">${unreadBookingChanges}</b>` : ""}</span><span>Agendamentos</span></button>
+            <button class="owner-dashboard-nav" type="button" data-go-tab="estabelecimento" title="Serviços"><span class="owner-nav-icon">${partnerIcon("services")}</span><span>Serviços</span></button>
+            <a class="owner-dashboard-nav" href="${reviewsUrl}" title="Avaliações"><span class="owner-nav-icon">${partnerIcon("star")}</span><span>Avaliações</span></a>
+            <button class="owner-dashboard-nav" type="button" data-open-partner-reports title="Denúncias"><span class="owner-nav-icon">${partnerIcon("flag")}</span><span>Denúncias</span></button>
+            <button class="owner-dashboard-nav" type="button" data-dashboard-edit-shop="${escapeHtml(lojaId)}" title="Editar lava-jato"><span class="owner-nav-icon">${partnerIcon("edit")}</span><span>Editar lava-jato</span></button>
           </nav>
         </aside>
 
@@ -2268,35 +2296,33 @@ async function initPartnerPage() {
                   <div data-notifications-list></div>
                 </section>
               </div>
-              <span class="owner-plan-badge">Plano Premium</span>
               ${selectorHtml}
-              <button class="btn btn-ghost" type="button" data-go-tab="agendamentos">Ações rápidas</button>
               <span class="owner-profile-chip">${escapeHtml(dono.nome || "Parceiro")}</span>
             </div>
           </header>
 
           <div class="owner-dashboard-metrics">
             <article class="owner-metric-card">
-              <span class="owner-metric-icon" aria-hidden="true">AG</span>
+              <span class="owner-metric-icon" aria-hidden="true">${partnerIcon("calendar")}</span>
               <p>Agendamentos hoje</p>
               <strong>${todayBookings.length}</strong>
               <small class="${bookingsTrend.className}">${bookingsTrend.text}</small>
             </article>
             <article class="owner-metric-card">
-              <span class="owner-metric-icon" aria-hidden="true">FT</span>
+              <span class="owner-metric-icon" aria-hidden="true">${partnerIcon("money")}</span>
               <p>Valor finalizado hoje</p>
               <strong>${escapeHtml(bookingRevenueLabel(dailyTotal))}</strong>
               ${dailyTotal.semValor ? `<small>${dailyTotal.semValor} atendimento(s) sem valor histórico, excluído(s) da soma.</small>` : ''}
               <small class="${revenueTrend.className}">${revenueTrend.text}</small>
             </article>
             <article class="owner-metric-card">
-              <span class="owner-metric-icon" aria-hidden="true">AV</span>
+              <span class="owner-metric-icon" aria-hidden="true">${partnerIcon("star")}</span>
               <p>Avaliação média</p>
               <strong>${avaliacoes.length ? ratingAverage.toFixed(1).replace(".", ",") : "--"}</strong>
               <small>${avaliacoes.length} avaliação${avaliacoes.length === 1 ? "" : "es"}</small>
             </article>
             <article class="owner-metric-card">
-              <span class="owner-metric-icon" aria-hidden="true">CL</span>
+              <span class="owner-metric-icon" aria-hidden="true">${partnerIcon("users")}</span>
               <p>Clientes atendidos</p>
               <strong>${attendedClientsCount}</strong>
               <small>Somente serviços finalizados hoje</small>
@@ -2726,10 +2752,9 @@ async function initPartnerPage() {
     if (!partnerBookingController) {
       partnerBookingController = createBookingListController(bookingsList, 'parceiro', (items) => {
         cachedBookings = items;
+        unreadBookingChanges = items.reduce((sum,ag)=>sum+bookingUnread(ag,'parceiro').length,0);
         renderPartnerDashboard();
-        const unread = items.reduce((sum,ag)=>sum+bookingUnread(ag,'parceiro').length,0);
-        const tab = managementShell.querySelector('[data-partner-tab="agendamentos"]');
-        if (tab) tab.textContent = unread ? `Agendamentos (${unread} novas alterações)` : 'Agendamentos';
+        updateBookingsNavBadge();
       });
     }
     await partnerBookingController.load();
@@ -3656,6 +3681,16 @@ async function initPartnerPage() {
     const requestedTab = new URLSearchParams(window.location.search).get("tab") || window.location.hash.slice(1);
     const initialTab = ["dashboard", "estabelecimento", "agendamentos"].includes(requestedTab) ? requestedTab : "dashboard";
     switchTab(cachedShops.length ? initialTab : "estabelecimento");
+    // Abre direto a edição quando o parceiro vem do perfil (?editar=ID).
+    // Só procura nas lojas do próprio parceiro; o servidor também confere o dono ao salvar.
+    const editarId = new URLSearchParams(window.location.search).get("editar");
+    if (editarId) {
+      const loja = cachedShops.find((shop) => String(shop.id) === editarId);
+      if (loja) loadShopToForm(loja);
+      else notify("Não encontramos essa loja na sua conta.", "warning");
+      // Recarregar ou voltar não reabre a edição.
+      history.replaceState(null, "", "cadastro-dono.html#estabelecimento");
+    }
   } else {
     showAuthArea();
     resetPartnerForm();
@@ -4512,7 +4547,7 @@ async function initMapInteractions() {
         <span>Confira sua conexão e recarregue a página para ver rotas e marcadores.</span>
       </div>`;
     shopName.textContent = "Mapa offline";
-    shopInfo.textContent = "Os dados do AutoShine continuam disponíveis nas telas de busca e perfil.";
+    shopInfo.textContent = "Os dados do LavaJá continuam disponíveis nas telas de busca e perfil.";
     if (locateButton) locateButton.disabled = true;
     if (routeButton) routeButton.disabled = true;
     if (externalNavButton) externalNavButton.href = "index.html";
@@ -5165,7 +5200,7 @@ async function initReviewsPage() {
 
   const params = new URLSearchParams(window.location.search);
   const lojaId = params.get("lojaId") || "";
-  const shopName = params.get("shop") || "AutoShine";
+  const shopName = params.get("shop") || "LavaJá";
 
   const partnerView = Boolean(getDonoFromToken());
   if (partnerView) {
@@ -6093,6 +6128,8 @@ async function initAdminPage() {
   function showAuth() {
     authShell.classList.remove("hidden");
     managementShell.classList.add("hidden");
+    sessionLabel?.classList.add("hidden");
+    document.getElementById("admin-logout-btn")?.classList.add("hidden");
     hideEditPanel();
     hideAdminResourcePanels();
   }
@@ -6101,6 +6138,8 @@ async function initAdminPage() {
     authShell.classList.add("hidden");
     managementShell.classList.remove("hidden");
     if (sessionLabel) sessionLabel.textContent = "Administrador";
+    sessionLabel?.classList.remove("hidden");
+    document.getElementById("admin-logout-btn")?.classList.remove("hidden");
   }
 
   function hideEditPanel() {

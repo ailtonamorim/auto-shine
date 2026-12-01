@@ -1,0 +1,144 @@
+LAVAJÁ — AJUSTES DA ÁREA DO PARCEIRO
+Data: 30/11/2026
+
+O QUE MUDOU
+
+1. Cores em um lugar só (assets/css/tokens.css — NOVO)
+   - Todas as cores dos temas escuro e claro saíram de styles.css e integracao.css.
+   - Os dois blocos html[data-theme="light"] do integracao.css viraram um só.
+   - As cores próprias do painel (--owner-bg-*, --owner-text-*...) viraram tokens
+     --panel-* e passaram a usar as cores gerais (--blue, --muted, --success...).
+   - tokens.css é carregado ANTES dos outros CSS em todas as páginas.
+   - Tema claro com mais contraste: --success #147949, --warning #946000,
+     --danger #bd2333. O coração de favorito mantém a cor antiga (--favorite-active).
+
+2. CSS do painel separado (assets/css/painel.css — NOVO)
+   - As regras do painel do parceiro saíram de styles.css e integracao.css.
+   - Carregado só em cadastro-dono.html. As outras páginas não baixam mais esse CSS.
+
+3. Limpeza
+   - Apagadas regras repetidas (declarações que outra regra igual sobrescrevia).
+   - Status de agendamento padronizados em inglês (pending, done, canceled, expired),
+     como o JS já usava. Removidos confirmado/cancelado/pendente do CSS.
+   - Removidas classes sem uso: partner-auth-card, partner-auth-grid, partner-auth-head,
+     partner-form-shell, partner-owned-shell, partner-register-card, owned-shop-item.
+   - Removidos valores reserva desnecessários em var(--x, valor).
+     --text-muted (que não existia) virou --muted; --primary virou --blue.
+
+4. Painel do parceiro (cadastro-dono.html + assets/js/app.js)
+   - Sem a barra de abas (Dashboard / Meu lava-jato / Agendamentos).
+     A navegação fica no menu do topo, que agora marca a aba ativa,
+     e no menu lateral da visão geral.
+   - Sem "Ações rápidas" e sem o selo "Plano Premium".
+   - Nome oficial "LavaJá" no menu lateral (antes "AutoShine").
+   - Ícones SVG simples no menu lateral, nas métricas e no botão de recolher.
+   - O contador de alterações não lidas aparece em Agendamentos
+     (menu do topo e menu lateral).
+
+5. Perfil do parceiro (perfil-dono.html / .css / .js)
+   - Números das etapas, avisos e selos legíveis no tema claro.
+   - Quadros de foto vazios claros no tema claro; com foto, a legenda fica
+     branca sobre uma sombra.
+   - Botão "Salvar perfil da loja" fixo no rodapé do card (position: sticky).
+   - Estatísticas em 2 colunas (Lojas e Serviços). A nota fica no painel.
+
+6. Cabeçalho igual nas duas telas
+   - Logo LavaJá + menu do parceiro + etiqueta "Painel do parceiro".
+   - Correção: o logo sumia quando o parceiro estava logado (app.js apagava
+     todo link para cadastro-dono.html, inclusive o logo).
+
+7. Fonte (Google Fonts) carregada antes do CSS em todas as páginas que a usam.
+
+8. Teste ajustado: tests/agendamento-snapshot.test.js recebe unreadBookingChanges
+   no contexto do painel, como já fazia com unreadPartnerNotifications.
+
+ARQUIVOS
+Novos:      assets/css/tokens.css, assets/css/painel.css, este arquivo
+Alterados:  assets/css/styles.css, assets/css/integracao.css, assets/css/perfil-dono.css,
+            assets/js/app.js, assets/js/perfil-dono.js, cadastro-dono.html, perfil-dono.html,
+            tests/agendamento-snapshot.test.js e o <head> das demais páginas .html
+            (link do tokens.css e ordem da fonte).
+Sem mudança: servidor, banco, rotas e dependências.
+
+COMO TESTAR
+1. npm start e entre com uma conta de parceiro.
+2. Painel: troque de seção pelo menu do topo; recolha/expanda o menu lateral;
+   confira o contador em Agendamentos quando houver alteração de cliente.
+3. Perfil do parceiro > Perfil da loja: role a página e veja o botão de salvar fixo;
+   alterne o tema claro/escuro.
+4. npm test — o resultado deve ser igual ao de antes (1 falha que já existia em
+   tests/fluxo-email.test.js, "campo: mostra inválido...").
+
+--------------------------------------------------------------------------
+ETAPA 2 — FIM DA REDUNDÂNCIA ENTRE PERFIL E PAINEL
+
+O QUE MUDOU
+- O perfil do parceiro agora tem 3 abas: Dados do parceiro, Minhas lojas e Preferências.
+  As abas "Perfil da loja" e "Serviços" foram removidas.
+- "Minhas lojas" virou uma vitrine somente leitura: foto, status (publicado,
+  aguardando aprovação ou bloqueado), categoria, endereço, descrição, atendimento,
+  pagamento, cancelamento e serviços com preço e duração.
+- Cada loja tem o botão "Editar no painel", que abre
+  cadastro-dono.html?editar=ID#estabelecimento.
+- O painel lê o ?editar=ID e abre direto o formulário daquela loja.
+  Ele só procura nas lojas do parceiro logado; se não encontrar, mostra um aviso.
+  Depois de abrir, o endereço vira cadastro-dono.html#estabelecimento,
+  para que recarregar a página não reabra a edição.
+- Links antigos (perfil-dono.html#perfil-loja e #servicos) abrem "Minhas lojas".
+- Acabou o conflito da categoria: o perfil não salva mais dados da loja.
+
+ARQUIVOS
+- perfil-dono.html: abas e painéis novos.
+- assets/js/perfil-dono.js: reescrito só com leitura das lojas e dados do parceiro
+  (de 674 para 243 linhas).
+- assets/css/perfil-dono.css: saíram os estilos do formulário e das fotos;
+  entraram os da vitrine (.owner-showcase-*).
+- assets/js/app.js: itens do menu do topo do perfil e o bloco do ?editar=ID
+  no fim da inicialização do painel.
+
+COMO TESTAR
+1. Perfil do parceiro > Minhas lojas: confira se os dados batem com o painel.
+2. Clique em "Editar no painel": o formulário da loja certa abre preenchido.
+3. Recarregue a página: fica na lista do Meu lava-jato, sem reabrir a edição.
+4. Abra cadastro-dono.html?editar=999: aparece o aviso e nada é aberto.
+5. Abra perfil-dono.html#perfil-loja: cai em Minhas lojas.
+6. npm test (mesmo resultado de antes: 1 falha antiga em fluxo-email).
+
+--------------------------------------------------------------------------
+ETAPA 3 — ACABAMENTO DO SITE TODO (itens 1 a 9 da análise de estilo)
+
+1. Fonte: o texto do site inteiro usa Montserrat (antes só a página inicial).
+   Todas as páginas carregam a fonte antes do CSS, com os pesos 400 a 900.
+2. Menu do topo igual em todas as páginas do cliente: Início, Serviços, Favoritos*,
+   Mapa, Agendamentos* e o botão azul "Acessar" (*só para cliente logado).
+   Corrigidos: Serviços faltando em Avaliações/Termos/Privacidade e "Serviços"
+   marcado como página atual em Recuperar senha. Verificar e-mail ganhou o menu.
+3. Nome LavaJá nos títulos das abas, Termos, Privacidade, admin, rodapé e mensagens.
+   Mantidos de propósito: o e-mail contato@autoshine.com e os nomes internos do
+   código (AutoShineTheme, chaves do navegador), para não quebrar sessões salvas.
+4. Página inicial no celular sem rolagem lateral (o carro continua saindo da tela).
+5. Escala no tokens.css: 7 tamanhos de fonte (--fs-xs a --fs-3xl) e
+   4 arredondamentos (--radius-xs/sm/md/lg) + --radius-pill.
+   Os títulos com clamp() continuam como estavam.
+6. Cores fixas trocadas por tokens (link, aviso, sucesso, erro, branco, azul, fundos
+   de campo e chips). Removidas 17 regras de tema claro que não tinham mais efeito
+   e o bloco de cores duplicado da página inicial no integracao.css.
+7. Texto da página inicial com maiúscula só no começo da frase.
+8. Admin com cabeçalho fixo (logo LavaJá + selo Admin + botão de tema) já no login;
+   "Sair" aparece só depois de entrar. tema.js aceita [data-theme-slot].
+9. Nenhum texto menor que 12px.
+
+ARQUIVOS
+CSS: tokens.css, styles.css, integracao.css, painel.css, perfil-dono.css,
+     perfil-usuario.css, index.css
+JS: app.js (textos LavaJá e sessão do admin), tema.js (data-theme-slot)
+HTML: todas as páginas (fonte), e cabeçalho em agendamento, avaliacoes,
+      reset-senha, termos, privacidade, verificar-email, favoritos,
+      meus-agendamentos, perfil-usuario; admin.html; index.html (texto do topo).
+
+COMO TESTAR
+1. Abra as páginas do cliente e confira o mesmo menu e o botão "Acessar".
+2. Alterne o tema claro/escuro em cada página.
+3. No celular (ou na largura 390px), a página inicial não deve rolar para o lado.
+4. Abra admin.html: logo e botão de tema no topo; "Sair" só depois de entrar.
+5. npm test (mesmo resultado: 1 falha antiga em fluxo-email).
