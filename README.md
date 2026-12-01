@@ -44,6 +44,9 @@ DATABASE_URL="postgresql://usuario:senha@localhost:5432/autoshine?schema=public"
 PORT=3000
 SESSION_SECRET=troque-para-uma-chave-segura
 JWT_SECRET=troque-para-uma-chave-jwt-segura
+SESSION_MAX_MINUTES=15
+DATA_ENCRYPTION_KEY=
+DATA_INDEX_KEY=
 ADMIN_LOGIN=admin-local
 ADMIN_SENHA=troque-esta-senha
 GOOGLE_CLIENT_ID=seu-google-client-id

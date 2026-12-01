@@ -1,7 +1,15 @@
 const jwt = require("jsonwebtoken");
 
 const jwtSecret = process.env.JWT_SECRET;
-const jwtExpiresIn = "7d";
+function duracaoSessaoMinutos() {
+  const valor = Number(process.env.SESSION_MAX_MINUTES ?? 15);
+  if (!Number.isInteger(valor) || valor < 1 || valor > 1440) {
+    throw new Error("SESSION_MAX_MINUTES deve ser um numero inteiro entre 1 e 1440.");
+  }
+  return valor;
+}
+
+const jwtExpiresIn = `${duracaoSessaoMinutos()}m`;
 
 function gerarTokenUsuario(usuario) {
   return jwt.sign({ role: "client", id: usuario.id, nome: usuario.nome, email: usuario.email, authVersion: usuario.authVersion ?? 0 }, jwtSecret, { expiresIn: jwtExpiresIn });
