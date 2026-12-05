@@ -49,7 +49,11 @@ async function consultarCpfSerpro(cpf) {
 }
 
 async function consultarCnpjBrasilApi(cnpj) {
-  const resposta = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`);
+  // Sem User-Agent a BrasilAPI responde 403 (o fetch do Node não envia um identificador próprio).
+  const resposta = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`, {
+    headers: { "User-Agent": geocodingUserAgent, Accept: "application/json" },
+    signal: AbortSignal.timeout(10000),
+  });
   if (resposta.status === 404) return { valido: false, origem: "brasilapi", mensagem: "CNPJ não encontrado na Receita Federal." };
   if (!resposta.ok) throw new Error(`BrasilAPI respondeu ${resposta.status}`);
   const dados = await resposta.json();
