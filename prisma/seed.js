@@ -89,6 +89,8 @@ async function upsertDemoAgendamento({ usuario, loja, servicoNome, data, hora, s
     usuarioId: usuario.id,
     lojaId: loja.id,
     servicoId: servico.id,
+    // O pedido pendente da demo "acabou de chegar" a cada seed, para não virar pendência antiga no admin.
+    ...(status === "pendente" ? { createdAt: new Date() } : {}),
   };
 
   const manter = existentes.find((item) => item.data === data && item.hora === hora) || existentes[0];
@@ -146,9 +148,11 @@ async function seedDashboardDemoData(lojas) {
     servicosPorLoja.set(loja.id, servicos);
   }
 
+  // Sem "pendente": um pedido criado há dias e nunca confirmado aparece no painel do
+  // admin como "agendamento antigo". O pedido pendente da demo é o do Cliente Demo.
   const statusDemo = [
-    "finalizado", "confirmado", "pendente", "finalizado", "cancelado",
-    "finalizado", "confirmado", "finalizado", "pendente", "finalizado",
+    "finalizado", "confirmado", "confirmado", "finalizado", "cancelado",
+    "finalizado", "confirmado", "finalizado", "confirmado", "finalizado",
   ];
   const horarios = ["08:00", "09:30", "11:00", "13:30", "15:00", "16:30"];
   const agora = new Date();

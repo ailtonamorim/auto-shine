@@ -12,6 +12,7 @@
     "seed": "prisma db seed",
     "demo:pendente": "node prisma/demo-loja-pendente.js",
     "demo:denuncias": "node prisma/demo-denuncias.js",
+    "demo:reset": "node prisma/seed.js && node prisma/demo-loja-pendente.js && node prisma/demo-denuncias.js",
     "migrate": "prisma migrate dev",
     "test:senha": "node --test tests/recuperacao-senha.test.js",
     "test:agendamentos": "node --test tests/agendamento-snapshot.test.js",
