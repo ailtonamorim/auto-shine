@@ -684,3 +684,13 @@ html[data-theme="light"] .booking-received-item {
 html[data-theme="light"] .booking-received-item h3 {
   color: var(--text);
 }
+
+/* Código de retirada: o cliente mostra, o parceiro digita para finalizar. */
+.booking-pickup-code { display: grid; gap: 4px; justify-items: start; margin: 16px 0; padding: 14px 16px; border: 1px dashed var(--blue); border-radius: var(--radius-md); background: rgba(47, 127, 255, .08); }
+.booking-pickup-code span { font-size: var(--fs-sm); color: var(--muted); }
+.booking-pickup-code strong { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: var(--fs-2xl); letter-spacing: .3em; color: var(--text); }
+.booking-pickup-code small { font-size: var(--fs-sm); color: var(--muted); }
+.pickup-code-form { display: grid; gap: 8px; margin: 0 0 16px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--card); }
+.pickup-code-form label { font-weight: 600; }
+.pickup-code-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pickup-code-row input { flex: 1 1 160px; min-width: 0; font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: var(--fs-lg); letter-spacing: .2em; text-transform: uppercase; }

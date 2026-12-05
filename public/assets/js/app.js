@@ -1636,7 +1636,8 @@ function bookingCardHtml(ag, role) {
     ${role === 'parceiro' ? `<div><dt>Cliente</dt><dd>${escapeHtml(ag.usuario?.nome || ag.nomeCliente || 'Cliente')} · ${escapeHtml(ag.usuario?.email || ag.emailCliente || '')}</dd></div>` : ''}</dl>
     <p class="empty-copy">Pagamento no estabelecimento. A forma escolhida não confirma que o pagamento foi recebido.</p>
     ${active && regras.limiteCancelamento ? `<p class="empty-copy">Prazo normal para cancelar/reagendar: ${escapeHtml(regras.limiteCancelamento)} (Brasília).${regras.exigeExcecaoPrazo ? ' Exceções exigem justificativa.' : ''}</p>` : ''}
-    ${active && regras.motivoFinalizar && role === 'parceiro' ? `<p class="empty-copy">${escapeHtml(regras.motivoFinalizar)}${regras.fimPrevisto ? ` Término previsto: ${escapeHtml(regras.fimPrevisto)} (Brasília).` : ''}</p>` : ''}
+    ${active && role === 'cliente' && ag.codigoRetirada ? `<div class="booking-pickup-code"><span>Código de retirada</span><strong>${escapeHtml(ag.codigoRetirada)}</strong><small>${ag.status === 'confirmado' ? 'Mostre este código ao estabelecimento quando for buscar o veículo.' : 'Guarde este código: ele será pedido quando você buscar o veículo.'}</small></div>` : ''}
+    ${role === 'parceiro' && regras.podeFinalizarComCodigo ? '<p class="empty-copy">Para finalizar, digite no campo "Código de retirada", acima da lista, o código que o cliente mostrar ao buscar o veículo.</p>' : ''}
     ${active && role === 'cliente' && !regras.podeCancelar ? '<p class="booking-update-notice">O prazo para cancelar terminou. Entre em contato com o estabelecimento.</p>' : ''}
     ${ag.notas ? `<p class="booking-notes"><strong>Observações:</strong> ${escapeHtml(ag.notas)}</p>` : ''}
     ${active && !ag.duracaoMinutos && !ag.duracaoAgendaMinutos ? '<p class="booking-update-notice">Reserva antiga sem duração: novas reservas nesta data ficam suspensas até o parceiro definir a duração ou encerrar esta reserva.</p>' : ''}
@@ -1644,12 +1645,44 @@ function bookingCardHtml(ag, role) {
       ${regras.podeEditar ? `<button class="btn btn-secondary" type="button" data-booking-action="edit" data-id="${ag.id}">Editar agendamento</button>` : ''}
       ${role==='parceiro' && !ag.duracaoMinutos && !ag.duracaoAgendaMinutos ? `<button class="btn btn-secondary" type="button" data-booking-action="duration" data-id="${ag.id}">Definir duração da agenda</button>` : ''}
       ${role==='parceiro' && regras.podeConfirmar ? `<button class="btn btn-secondary" type="button" data-booking-action="confirm" data-id="${ag.id}">Confirmar agendamento</button>` : ''}
-      ${role==='parceiro' && regras.podeFinalizar ? `<button class="btn btn-secondary" type="button" data-booking-action="finish" data-id="${ag.id}">Marcar como finalizado</button>` : ''}
       ${regras.podeCancelar ? `<button class="btn btn-ghost" type="button" data-booking-action="cancel" data-id="${ag.id}">Cancelar agendamento</button>` : ''}
     </div>` : ''}
     <div data-booking-editor-slot></div>
     ${bookingHistoryHtml(ag,role)}
   </article>`;
+}
+// Parceiro digita o código que o cliente mostra ao buscar o veículo; o agendamento é finalizado.
+function pickupCodeForm(onDone) {
+  const form = document.createElement('form');
+  form.className = 'pickup-code-form';
+  form.noValidate = true;
+  form.innerHTML = `<label for="pickup-code-input">Código de retirada</label>
+    <div class="pickup-code-row">
+      <input id="pickup-code-input" name="codigo" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="A1B2C3" aria-describedby="pickup-code-help" />
+      <button class="btn btn-primary" type="submit">Finalizar atendimento</button>
+    </div>
+    <p class="empty-copy" id="pickup-code-help" role="status">Quando o cliente buscar o veículo, peça o código de 6 caracteres que aparece em "Meus agendamentos".</p>`;
+  const input = form.elements.codigo, help = form.querySelector('#pickup-code-help'), button = form.querySelector('button');
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const codigo = input.value.replace(/[\s-]/g, '').toUpperCase();
+    if (!/^[0-9A-F]{6}$/.test(codigo)) { help.textContent = 'O código tem 6 caracteres (números de 0 a 9 e letras de A a F).'; input.focus(); return; }
+    button.disabled = true; help.textContent = 'Validando código...';
+    try {
+      const res = await donoFetch('/api/agendamentos/dono/retirada', { method: 'POST', body: JSON.stringify({ codigo }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Não foi possível validar o código.');
+      const ag = data.agendamento || {};
+      input.value = '';
+      help.textContent = `Agendamento #${ag.id} finalizado: ${ag.servicoNome || ag.servico?.nome || 'serviço'} de ${ag.usuario?.nome || ag.nomeCliente || 'cliente'}. O cliente já pode avaliar.`;
+      notify('Retirada confirmada. Atendimento finalizado.', 'success');
+      await onDone();
+    } catch (err) {
+      help.textContent = err.message || 'Erro de conexão. Tente novamente.';
+      input.focus();
+    } finally { button.disabled = false; }
+  });
+  return form;
 }
 function createBookingListController(list, role, onLoad = () => {}) {
   const fetcher = role === 'parceiro' ? donoFetch : userFetch;
@@ -1659,6 +1692,7 @@ function createBookingListController(list, role, onLoad = () => {}) {
   toolbar.innerHTML = '<p class="empty-copy" role="status">Carregando agendamentos...</p><button type="button" class="btn btn-ghost">Atualizar lista</button>';
   list.before(toolbar);
   const message = toolbar.querySelector('p');
+  if (role === 'parceiro') toolbar.before(pickupCodeForm(() => load()));
   let bookings = [], signature = '', loading = false, saving = false, reloadRequested = false;
   async function load({ silent = false } = {}) {
     if (saving || (silent && list.querySelector('[data-booking-editor]'))) return;
@@ -1735,16 +1769,16 @@ function createBookingListController(list, role, onLoad = () => {}) {
       return;
     }
     if(action==='read' && !card.querySelector('.booking-history')?.open) return;
-    if(action==='confirm'||action==='finish') {
-      if(!await confirmAction(`${action === 'finish' ? 'Finalizar' : 'Confirmar'} o agendamento #${ag.id}, de ${ag.data.split('-').reverse().join('/')} às ${ag.hora}? O cliente verá esta atualização.`,{title: action === 'finish' ? 'Finalizar atendimento' : 'Confirmar agendamento', confirmLabel: action === 'finish' ? 'Finalizar' : 'Confirmar'}))return;
+    if(action==='confirm') {
+      if(!await confirmAction(`Confirmar o agendamento #${ag.id}, de ${ag.data.split('-').reverse().join('/')} às ${ag.hora}? O cliente verá esta atualização.`,{title: 'Confirmar agendamento', confirmLabel: 'Confirmar'}))return;
     }
     saving = true;button.disabled = true;
     try {
       if(action==='read') await send(`/api/agendamentos/${ag.id}${suffix}/alteracoes/lidas`,{ids:bookingUnread(ag,role).slice(0,500).map(a=>a.id)});
-      else if(action==='confirm'||action==='finish') await send(`/api/agendamentos/${ag.id}/status`,{status:action==='finish'?'finalizado':'confirmado',revisao:ag.revisao});
+      else if(action==='confirm') await send(`/api/agendamentos/${ag.id}/status`,{status:'confirmado',revisao:ag.revisao});
       else return;
       saving=false;await load();
-      if (action === "confirm" || action === "finish") notify(action === "finish" ? "Atendimento marcado como finalizado." : "Agendamento confirmado.", "success");
+      if (action === "confirm") notify("Agendamento confirmado.", "success");
     } catch(err) {notify(err.message || 'Erro de conexão.', "error");}
     finally {saving=false;button.disabled=false;}
   }, '[data-booking-action]'));

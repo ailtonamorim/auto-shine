@@ -23,6 +23,11 @@ class AgendamentoRepository extends BaseRepository {
     return this.buscarPrimeiro({ id, ...acesso }, { include: { loja: true } }, db);
   }
 
+  /** Agendamento pelo código de retirada, dentro do acesso de quem consulta. */
+  buscarPorCodigo(codigoRetirada, acesso) {
+    return this.buscarPrimeiro({ codigoRetirada, ...acesso }, { include: { loja: true } });
+  }
+
   buscarComDetalhes(id, db) {
     return this.buscarPorId(id, { include: detalhes }, db);
   }

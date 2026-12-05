@@ -72,6 +72,12 @@ class AgendamentoController extends BaseController {
     });
   }
 
+  finalizarComCodigo() {
+    return this.executar(async (req, res) => {
+      res.json({ agendamento: await this.service.finalizarComCodigo(AgendamentoController.ator(req), req.body?.codigo) });
+    });
+  }
+
   marcarLidas(tipo) {
     return this.executar(async (req, res) => {
       await this.service.marcarAlteracoesLidas(req.params.id, tipo, AgendamentoController.ator(req), req.body.ids);

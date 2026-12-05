@@ -1,6 +1,7 @@
 const express = require("express");
 const prisma = require("../config/database");
 const { autenticarUsuario, autenticarDono } = require("../middlewares/auth");
+const { limitarValidacoes } = require("../middlewares/security");
 const { comAgendaBloqueada } = require("../utils/agenda-transacao");
 const { enfileirarNotificacoes } = require("../services/notificacoes");
 const { sincronizarExpirados } = require("../services/expiracao-agendamentos");
@@ -25,6 +26,7 @@ router.put("/:id/cancelar", autenticarUsuario, controller.cancelar("cliente"));
 router.put("/:id/alteracoes/lidas", autenticarUsuario, controller.marcarLidas("cliente"));
 // Parceiro
 router.get("/dono", autenticarDono, controller.listar("parceiro"));
+router.post("/dono/retirada", autenticarDono, limitarValidacoes, controller.finalizarComCodigo());
 router.get("/:id/dono/disponibilidade", autenticarDono, controller.disponibilidade("parceiro"));
 router.put("/:id/dono/duracao", autenticarDono, controller.definirDuracao());
 router.put("/:id/dono", autenticarDono, controller.editar("parceiro"));

@@ -180,9 +180,9 @@ test('confirmar exatamente no início ou depois nunca usa exceção de prazo',()
 test('pendente vencido não pode escapar da expiração por reagendamento ou duração',()=>{
  for(const acao of ['editar','cancelar','duracao'])assert.throws(()=>validarOperacao(past(),{tipo:'parceiro',acao,dados:{data:'2099-11-10',hora:'09:00'},excecaoPrazo:true,now:start}),{code:'AGENDAMENTO_EXPIRADO'});
 });
-test('confirmado passado continua permitindo finalização explícita',async()=>{
- bookings.push(expiredOld({status:'confirmado'}));assert.equal((await expirarLote({db,clock})).expirados,0);
- assert.equal((await req('/agendamentos/1/status','PUT',{status:'finalizado',revisao:0})).status,200);assert.equal(bookings[0].status,'finalizado');
+test('confirmado passado não expira e continua podendo ser finalizado com o código',async()=>{
+ bookings.push(expiredOld({status:'confirmado',codigoRetirada:'C0FFEE'}));assert.equal((await expirarLote({db,clock})).expirados,0);
+ assert.equal((await req('/agendamentos/dono/retirada','POST',{codigo:'C0FFEE'})).status,200);assert.equal(bookings[0].status,'finalizado');
 });
 test('antes do ciclo, regras já ocultam ações de pendentes vencidos',()=>{
  const regras=comRegras(past(),'parceiro',start).regras;assert.equal(regras.expiracaoPendente,true);

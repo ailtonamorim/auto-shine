@@ -58,6 +58,10 @@ function validarOperacao(ag, { tipo, acao, dados = {}, excecaoPrazo = false, now
       if (c.fim === null) rejeitar('Defina a duração desta reserva antiga antes de finalizar.', 'DURACAO_AUSENTE');
       if (c.agora < c.fim) rejeitar('O atendimento só pode ser finalizado após o término previsto.', 'ATENDIMENTO_NAO_TERMINOU');
     } else rejeitar('Transição de status não permitida. Use o cancelamento com motivo.', 'TRANSICAO_INVALIDA');
+  } else if (acao === 'retirada') {
+    // O código mostrado pelo cliente comprova a entrega: dispensa esperar o término previsto.
+    if (tipo === 'cliente') rejeitar('O cliente não pode finalizar atendimentos.', 'SEM_PERMISSAO', 403);
+    if (ag.status !== 'confirmado') rejeitar('Confirme o agendamento antes de finalizar o atendimento.', 'TRANSICAO_INVALIDA');
   } else if (acao === 'duracao') {
     if (tipo === 'cliente' || c.fim !== null) rejeitar('A duração só pode ser definida pelo estabelecimento para reserva antiga sem duração.');
   } else rejeitar('Operação de agendamento inválida.', 'OPERACAO_INVALIDA', 400);
@@ -73,7 +77,9 @@ function comRegras(ag, tipo, now = new Date()) {
     catch (err) { motivoFinalizar = err.message; }
   }
   const formatar = valor => new Date(valor * 60000).toISOString().slice(0, 16).replace('T', ' ');
-  return { ...ag, regras: {
+  // O código de retirada é só do cliente: se o parceiro o visse, ele não comprovaria a entrega.
+  const { codigoRetirada, ...semCodigo } = ag;
+  return { ...(tipo === 'cliente' ? ag : semCodigo), regras: {
     antecedenciaMinutos: c.prazo, fuso: 'America/Sao_Paulo', expiracaoPendente,
     limiteCancelamento: formatar(c.inicio - c.prazo), fimPrevisto: c.fim === null ? null : formatar(c.fim),
     podeEditar: ativo && (privilegiado || c.inicio > c.agora),
@@ -82,6 +88,7 @@ function comRegras(ag, tipo, now = new Date()) {
     exigeExcecaoPrazo: ativo && privilegiado && !c.dentroPrazo,
     podeConfirmar: ativo && privilegiado && ag.status === 'pendente',
     podeFinalizar: ativo && privilegiado && !motivoFinalizar,
+    podeFinalizarComCodigo: ativo && tipo === 'parceiro' && ag.status === 'confirmado',
     motivoFinalizar,
   } };
 }

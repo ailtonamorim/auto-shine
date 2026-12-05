@@ -155,14 +155,26 @@ test('HTTP: reagendamento atrasado do parceiro registra exceção e verifica cap
   assert.equal((await req('/agendamentos/1/dono','PUT',data)).status,409);assert.equal(audit.length,0);
   data.hora='11:00';assert.equal((await req('/agendamentos/1/dono','PUT',data)).status,200);assert.match(audit[0].motivo,/Exceção/);assert.equal(bookings[0].precoCentavos,8000);
 });
-test('HTTP: finalizar pendente ou futuro é recusado; confirmado passado funciona',async()=>{
-  bookings.push(booking());
-  assert.equal((await req('/agendamentos/1/status','PUT',{revisao:0,status:'finalizado'})).status,409);
+test('HTTP: parceiro finaliza só com o código de retirada, mesmo antes do término previsto',async()=>{
+  bookings.push(booking({codigoRetirada:'A1B2C3'}));
+  const retirada=(codigo,headers)=>req('/agendamentos/dono/retirada','POST',{codigo},headers);
+  // Não existe mais finalização direta pelo parceiro.
+  assert.equal((await req('/agendamentos/1/status','PUT',{revisao:0,status:'finalizado'})).status,400);
+  assert.equal((await retirada('A1B2C3')).status,409,'pendente precisa ser confirmado antes');
   assert.equal((await req('/agendamentos/1/status','PUT',{revisao:0,status:'confirmado'})).status,200);
-  assert.equal((await req('/agendamentos/1/status','PUT',{revisao:1,status:'finalizado'})).status,409);
-  bookings[0].data='2000-01-01';
-  assert.equal((await req('/agendamentos/1/status','PUT',{revisao:1,status:'finalizado'})).status,200);
-  assert.equal(audit.length,2);assert.equal(bookings[0].revisao,2);
+  assert.equal((await retirada('XYZ')).status,400);
+  assert.equal((await retirada('FFFFFF')).status,404);
+  assert.equal((await retirada('A1B2C3',{'x-owner-id':'2'})).status,404,'código de loja de outro parceiro não é encontrado');
+  const ok=await retirada(' a1b2-c3 ');
+  assert.equal(ok.status,200);assert.equal(bookings[0].status,'finalizado');
+  assert.equal(ok.agendamento.codigoRetirada,undefined,'o parceiro não recebe o código');
+  assert.equal((await retirada('A1B2C3')).status,409);
+  assert.equal(audit.length,2);assert.match(audit[1].motivo,/código de retirada|código do cliente/);
+});
+test('HTTP: o cliente vê o próprio código; o parceiro não',async()=>{
+  bookings.push(booking({codigoRetirada:'0A0B0C'}));
+  assert.equal((await req('/agendamentos/me')).agendamentos[0].codigoRetirada,'0A0B0C');
+  assert.equal((await req('/agendamentos/dono')).agendamentos[0].codigoRetirada,undefined);
 });
 test('HTTP: admin exige revisão e motivo, registra autor e avisa as duas partes',async()=>{
   bookings.push(booking());
@@ -224,7 +236,13 @@ test('interface usa permissões do servidor para botões e bloqueia somente hor�
   const card=ui.bookingCardHtml(ag,'cliente');assert.doesNotMatch(card,/data-booking-action="cancel"/);
   const edit=ui.bookingEditorHtml(ag,'cliente');assert.match(edit,/name="data" type="date" disabled/);assert.match(edit,/name="hora" disabled/);
   assert.doesNotMatch(ui.bookingCardHtml(ag,'parceiro'),/data-booking-action="finish"/);
-  ag.regras.podeFinalizar=true;assert.match(ui.bookingCardHtml(ag,'parceiro'),/data-booking-action="finish"/);
+  // Finalizar agora exige o código de retirada: o parceiro recebe a instrução, nunca um botão direto.
+  ag.regras.podeFinalizar=true;ag.regras.podeFinalizarComCodigo=true;
+  const cardParceiro=ui.bookingCardHtml({...ag,status:'confirmado'},'parceiro');
+  assert.doesNotMatch(cardParceiro,/data-booking-action="finish"/);assert.match(cardParceiro,/Código de retirada/);
+  // O código aparece só no card do cliente.
+  assert.match(ui.bookingCardHtml({...ag,status:'confirmado',codigoRetirada:'A1B2C3'},'cliente'),/booking-pickup-code[\s\S]*A1B2C3/);
+  assert.doesNotMatch(ui.bookingCardHtml({...ag,status:'confirmado',codigoRetirada:'A1B2C3'},'parceiro'),/A1B2C3/);
 });
 test('configuração inválida impede criação antes de gravar a reserva',async()=>{
   const old=process.env.AGENDAMENTO_ANTECEDENCIA_MINUTOS;

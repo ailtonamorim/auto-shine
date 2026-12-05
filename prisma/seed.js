@@ -1,6 +1,7 @@
 const { PrismaClient } = require("@prisma/client");
 const bcrypt = require("bcrypt");
 const { snapshotServico } = require("../src/utils/agendamento-snapshot");
+const { preencherCodigosAusentes } = require("../src/utils/codigo-retirada");
 
 const { comAgendaBloqueada } = require('../src/utils/agenda-transacao');
 const { validarHorario, duracaoReserva } = require('../src/utils/agenda');
@@ -593,6 +594,9 @@ async function main() {
   void lojaStudio;
   void lojaTruck;
   void lojaMall;
+
+  // Reservas de demonstração também precisam do código de retirada.
+  await preencherCodigosAusentes(prisma);
 
   console.log("Seed concluído.");
   console.log("Cliente demo: cliente@autoshine.local / cliente123");

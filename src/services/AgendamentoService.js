@@ -3,6 +3,7 @@ const { minutoDia } = require("../utils/agenda-tempo");
 const { erro, motivoObrigatorio, dadosEdicao, diferencas } = require("../utils/agendamento-edicao");
 const { snapshotServico } = require("../utils/agendamento-snapshot");
 const { validarOperacao, comRegras, antecedenciaMinutos } = require("../utils/agendamento-regras");
+const { gerarCodigoRetirada, normalizarCodigoRetirada, codigoRetiradaValido, conflitoDeCodigo } = require("../utils/codigo-retirada");
 
 const ATIVOS = new Set(["pendente", "confirmado"]);
 
@@ -97,6 +98,17 @@ class AgendamentoService {
 
   /** Reserva feita pelo cliente; preço e duração gravados vêm do banco, não da tela. */
   async criar(usuario, corpo) {
+    // O código é sorteado; se coincidir com um existente (raríssimo), a reserva é refeita com outro.
+    for (let tentativa = 1; ; tentativa++) {
+      try {
+        return await this.criarComCodigo(usuario, corpo, gerarCodigoRetirada());
+      } catch (err) {
+        if (!conflitoDeCodigo(err) || tentativa === 3) throw err;
+      }
+    }
+  }
+
+  async criarComCodigo(usuario, corpo, codigoRetirada) {
     antecedenciaMinutos(); // Configuração inválida não pode falhar só depois de gravar a reserva.
     const lojaId = Number(corpo.lojaId), servicoId = Number(corpo.servicoId);
     if (!Number.isSafeInteger(lojaId) || lojaId < 1 || !Number.isSafeInteger(servicoId) || servicoId < 1) throw erro(400, "Selecione loja e serviço válidos.");
@@ -121,7 +133,7 @@ class AgendamentoService {
       const novo = await this.agendamentos.criarComDetalhes({
         // valorServico alimenta os relatórios do painel admin; precoCentavos segue como valor histórico oficial.
         ...dados, ...snapshot, valorServico: servico.preco, lojaId, servicoId, usuarioId: usuario.id,
-        nomeCliente: usuario.nome || null, emailCliente: usuario.email || null,
+        nomeCliente: usuario.nome || null, emailCliente: usuario.email || null, codigoRetirada,
       }, tx);
       await this.enfileirarNotificacoes(tx, { agendamentoId: novo.id, evento: "criacao", autorTipo: "cliente", autorNome: usuario.nome || "Cliente" });
       return novo;
@@ -184,15 +196,30 @@ class AgendamentoService {
     return comRegras(atualizado, tipo);
   }
 
-  /** Parceiro confirma ou finaliza o atendimento. Cancelar tem ação própria, com motivo. */
+  /** Parceiro confirma o agendamento. Finalizar exige o código de retirada; cancelar tem ação própria, com motivo. */
   async alterarStatus(id, ator, corpo) {
     const ag = await this.buscar(id, "parceiro", ator);
     AgendamentoService.verificarRevisao(ag, corpo.revisao);
     const status = corpo.status;
-    if (!["confirmado", "finalizado"].includes(status)) throw erro(400, "Use a ação de cancelamento com motivo.");
+    if (status === "finalizado") throw erro(400, "Para finalizar, digite o código de retirada que o cliente recebeu.");
+    if (status !== "confirmado") throw erro(400, "Use a ação de cancelamento com motivo.");
     if (!ATIVOS.has(ag.status)) throw erro(400, "Este agendamento já foi encerrado.");
-    const motivo = status === "confirmado" ? "Agendamento confirmado pelo estabelecimento." : "Atendimento marcado como finalizado pelo estabelecimento.";
-    const atualizado = await this.registrar(ag, { status }, motivo, { tipo: "parceiro", ator, acao: "status", excecaoPrazo: corpo.excecaoPrazo });
+    const atualizado = await this.registrar(ag, { status }, "Agendamento confirmado pelo estabelecimento.", { tipo: "parceiro", ator, acao: "status", excecaoPrazo: corpo.excecaoPrazo });
+    return comRegras(atualizado, "parceiro");
+  }
+
+  /**
+   * O cliente mostra o código ao buscar o veículo e o parceiro o digita: o agendamento é finalizado.
+   * Só encontra agendamentos das lojas do próprio parceiro; códigos de outras lojas são "não encontrados".
+   */
+  async finalizarComCodigo(ator, valor) {
+    const codigo = normalizarCodigoRetirada(valor);
+    if (!codigoRetiradaValido(codigo)) throw erro(400, "Digite o código de retirada de 6 caracteres que o cliente recebeu.");
+    const ag = await this.agendamentos.buscarPorCodigo(codigo, AgendamentoService.acesso("parceiro", ator));
+    if (!ag) throw erro(404, "Código não encontrado nos agendamentos das suas lojas. Confira com o cliente.");
+    if (ag.status === "finalizado") throw erro(409, "Este agendamento já foi finalizado.");
+    if (!ATIVOS.has(ag.status)) throw erro(409, `Este agendamento está ${ag.status} e não pode ser finalizado.`);
+    const atualizado = await this.registrar(ag, { status: "finalizado" }, "Retirada confirmada com o código do cliente.", { tipo: "parceiro", ator, acao: "retirada" });
     return comRegras(atualizado, "parceiro");
   }
 

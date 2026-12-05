@@ -57,7 +57,7 @@ const db = {
       bookings.push(row); return withDetails(row);
     },
     async findMany() { return bookings.map(withDetails); },
-    async findFirst({ where }) { const row = bookings.find(b => b.id === where.id); return row ? withDetails(row) : null; },
+    async findFirst({ where }) { const row = bookings.find(b => where.codigoRetirada ? b.codigoRetirada === where.codigoRetirada : b.id === where.id); return row ? withDetails(row) : null; },
     async findUnique({ where }) { return withDetails(bookings.find(b => b.id === where.id)); },
     async updateMany({ where, data }) {
       const row = bookings.find(b => b.id === where.id && b.revisao === where.revisao && b.status === where.status);
@@ -215,9 +215,9 @@ test('lista legada não apresenta nome nem duração atuais como históricos',()
 test('finalização preserva o preço reservado para o cálculo do painel',async()=>{
   await create(); service.preco=200;
   assert.equal((await request('/agendamentos/1/status','PUT',{revisao:0,status:'confirmado'})).status,200);
-  // Simula a passagem do tempo, preservando o snapshot reservado.
-  bookings[0].data='2000-01-01';
-  const result=await request('/agendamentos/1/status','PUT',{revisao:1,status:'finalizado'});
+  // A finalização usa o código de retirada gerado na criação da reserva.
+  assert.match(bookings[0].codigoRetirada,/^[0-9A-F]{6}$/);
+  const result=await request('/agendamentos/dono/retirada','POST',{codigo:bookings[0].codigoRetirada});
   assert.equal(result.status,200); assertSnapshot(result.agendamento);
   assert.equal(ui.bookingRevenue([result.agendamento]).centavos,4990);
 });
