@@ -2,6 +2,7 @@ const { PrismaClient } = require("@prisma/client");
 const bcrypt = require("bcrypt");
 const { snapshotServico } = require("../src/utils/agendamento-snapshot");
 const { preencherCodigosAusentes } = require("../src/utils/codigo-retirada");
+const { garantirLojaPendente } = require("./demo-loja-pendente");
 
 const { comAgendaBloqueada } = require('../src/utils/agenda-transacao');
 const { validarHorario, duracaoReserva } = require('../src/utils/agenda');
@@ -595,12 +596,16 @@ async function main() {
   void lojaTruck;
   void lojaMall;
 
+  // Loja aguardando aprovação, para a fila de pendências do admin (criada só se não existir).
+  await garantirLojaPendente(prisma);
+
   // Reservas de demonstração também precisam do código de retirada.
   await preencherCodigosAusentes(prisma);
 
   console.log("Seed concluído.");
   console.log("Cliente demo: cliente@autoshine.local / cliente123");
   console.log("Parceiros demo: senha padrão autoshine123 para shine-centro, detalhe-premium, prime-car-care, fastwash-marista, eco-brilho, studio-vitrificacao, truck-clean e mall-auto-spa");
+  console.log("Loja pendente de aprovação: lava-rapido-novo / autoshine123 (npm run demo:pendente volta para pendente)");
 }
 
 main()
