@@ -3,6 +3,7 @@ const bcrypt = require("bcrypt");
 const { snapshotServico } = require("../src/utils/agendamento-snapshot");
 const { preencherCodigosAusentes } = require("../src/utils/codigo-retirada");
 const { garantirLojaPendente } = require("./demo-loja-pendente");
+const { garantirDenunciasDemo } = require("./demo-denuncias");
 
 const { comAgendaBloqueada } = require('../src/utils/agenda-transacao');
 const { validarHorario, duracaoReserva } = require('../src/utils/agenda');
@@ -598,6 +599,8 @@ async function main() {
 
   // Loja aguardando aprovação, para a fila de pendências do admin (criada só se não existir).
   await garantirLojaPendente(prisma);
+  // Denúncias de exemplo para o admin e a defesa do parceiro (criadas só se não existirem).
+  await garantirDenunciasDemo(prisma);
 
   // Reservas de demonstração também precisam do código de retirada.
   await preencherCodigosAusentes(prisma);

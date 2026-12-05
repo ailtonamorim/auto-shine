@@ -17,7 +17,8 @@ class RelatorioAdminRepository {
       }),
       db.agendamento.count({ where: { createdAt: dataFiltro, status: "cancelado" } }),
       db.avaliacao.aggregate({ where: { createdAt: dataFiltro, bloqueado: false }, _avg: { nota: true }, _count: { _all: true } }),
-      db.denuncia.count({ where: { status: "aberta" } }),
+      // Toda denúncia ainda não concluída (denúncias de loja começam como "pendente").
+      db.denuncia.count({ where: { status: { notIn: ["procedente", "rejeitada"] } } }),
       db.loja.count({ where: { statusAprovacao: "pendente" } }),
       db.agendamento.count({ where: { status: "pendente", createdAt: { lt: inicioPendencia } } }),
       db.loja.findMany({ select: { id: true, nome: true, _count: { select: { favoritos: true } } } }),
