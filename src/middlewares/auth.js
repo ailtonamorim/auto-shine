@@ -87,7 +87,11 @@ function autorizarPagina(page) {
       return next();
     }
 
-    if ((page === "cadastro.html" || page === "login.html") && role) {
+    // O retorno do login com Google chega já com o cookie de sessão e precisa
+    // abrir cadastro.html para o navegador guardar o token; sem esta exceção o
+    // cliente é mandado ao início sem login salvo e fica preso fora da conta.
+    const retornoGoogle = page === "cadastro.html" && req.query.auth === "success" && req.query.provider === "google";
+    if ((page === "cadastro.html" || page === "login.html") && role && !retornoGoogle) {
       return res.redirect(inicioDoPapel(role));
     }
 
