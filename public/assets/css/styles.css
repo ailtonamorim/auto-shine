@@ -710,6 +710,17 @@ main.container {
   font-size: var(--fs-sm);
 }
 
+.shop-price {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  margin: 2px 0 4px;
+}
+
+.shop-price strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
 .shop-service-tags {
   display: flex;
   flex-wrap: wrap;

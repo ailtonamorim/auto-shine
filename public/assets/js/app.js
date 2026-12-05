@@ -1110,7 +1110,7 @@ function applyHomeFilters() {
     const matchesCategory = !palavrasCategoria.length || palavrasCategoria.some((p) => services.includes(p));
     const busca = card.dataset.search || "";
     const matchesSearch = termos.every((t) => busca.includes(t));
-    const matchesPrice = !precoMaximo || Number(card.dataset.precoMedio || 9999) <= precoMaximo;
+    const matchesPrice = !precoMaximo || Number(card.dataset.precoMinimo || 9999) <= precoMaximo;
     const visivel = matchesCategory && matchesSearch && matchesPrice;
     card.style.display = visivel ? "" : "none";
     if (visivel) visiveis += 1;
@@ -1164,7 +1164,7 @@ function sortHomeShopsByPrice() {
   const shopGrid = document.getElementById("shop-grid");
   if (!shopGrid) return;
   [...shopGrid.querySelectorAll('[data-owner-created="1"]')]
-    .sort((a, b) => Number(a.dataset.precoMedio || 9999) - Number(b.dataset.precoMedio || 9999))
+    .sort((a, b) => Number(a.dataset.precoMinimo || 9999) - Number(b.dataset.precoMinimo || 9999))
     .forEach((card) => shopGrid.appendChild(card));
 }
 
@@ -1441,7 +1441,10 @@ function buildHomeCard(loja) {
   article.dataset.shopId = String(loja.id);
   article.dataset.latitude = String(loja.latitude ?? "");
   article.dataset.longitude = String(loja.longitude ?? "");
-  article.dataset.precoMedio = String(loja.precoMedio ?? 9999);
+  // Preço "a partir de": o serviço mais barato da loja (o preço médio cadastrado é só uma referência).
+  const precosServicos = servicos.map((s) => Number(s.preco)).filter((p) => Number.isFinite(p) && p > 0);
+  const precoAPartir = precosServicos.length ? Math.min(...precosServicos) : Number(loja.precoMedio) || 0;
+  article.dataset.precoMinimo = String(precoAPartir || 9999);
   const avaliacoesSort = loja.avaliacoes || [];
   const avgRatingSort = avaliacoesSort.length
     ? avaliacoesSort.reduce((s, a) => s + Number(a.nota || 0), 0) / avaliacoesSort.length
@@ -1470,6 +1473,7 @@ function buildHomeCard(loja) {
     <div class="shop-content">
       <h3>${safeName}</h3>
       ${metaHtml}
+      ${precoAPartir ? `<p class="meta shop-price">A partir de <strong>${escapeHtml(precoAPartir.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }))}</strong></p>` : ""}
       <p class="shop-address">&#128205; ${safeAddress}</p>
       <p class="shop-distance" data-shop-distance hidden></p>
       <div class="shop-card-actions">
