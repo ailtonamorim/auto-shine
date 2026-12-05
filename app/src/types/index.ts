@@ -46,9 +46,15 @@ export interface Agendamento {
   id: number;
   data: string;
   hora: string;
-  status: "pendente" | "confirmado" | "concluido" | "cancelado";
+  // Mesmos status do servidor. O código de retirada só vem quando a reserva está confirmada.
+  status: "pendente" | "confirmado" | "finalizado" | "cancelado" | "expirado";
   codigoRetirada?: string;
   veiculo?: string;
+  revisao: number;
+  lojaId: number;
+  avaliacao?: { id: number } | null;
+  lojaJaAvaliada?: boolean;
+  regras?: { podeCancelar?: boolean };
   loja: Pick<Loja, "id" | "nome" | "fotoUrl" | "endereco">;
   servico: Pick<Servico, "id" | "nome" | "preco" | "duracao">;
 }

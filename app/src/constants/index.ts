@@ -1,4 +1,6 @@
-export const API_URL = "http://10.0.0.195:3000";
+// Servidor publicado: funciona em qualquer rede (Wi-Fi ou 4G), sem depender do IP do computador.
+// Para usar um servidor local, crie app/.env com EXPO_PUBLIC_API_URL=http://SEU_IP:3000
+export const API_URL = process.env.EXPO_PUBLIC_API_URL || "https://auto-shine-jepz.onrender.com";
 
 export const COLORS = {
   bg: "#05070b",

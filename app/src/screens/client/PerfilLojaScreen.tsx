@@ -5,7 +5,6 @@ import {
 } from "react-native";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
-import { Ionicons } from "@expo/vector-icons";
 import { getLoja } from "../../api/lojas";
 import { getFavoritos, favoritar, desfavoritar } from "../../api/favoritos";
 import { useAuth } from "../../context/AuthContext";
@@ -91,7 +90,7 @@ export default function PerfilLojaScreen({ route, navigation }: any) {
       </TouchableOpacity>
 
       <TouchableOpacity style={styles.btnFavorito} onPress={handleToggleFavorito} hitSlop={8}>
-        <Ionicons name={favoritado ? "heart" : "heart-outline"} size={18} color={favoritado ? COLORS.primary : "#fff"} />
+        <Text style={{ fontSize: 18, color: favoritado ? COLORS.danger : "#fff" }}>{favoritado ? "♥" : "♡"}</Text>
       </TouchableOpacity>
 
       <ScrollView showsVerticalScrollIndicator={false}>

@@ -1,15 +1,21 @@
-import React, { useEffect, useState, useContext } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput, ActivityIndicator, Alert, KeyboardAvoidingView, Platform,
 } from "react-native";
-import { AuthContext } from "../../context/AuthContext";
+import { useAuth } from "../../context/AuthContext";
 import { getDisponibilidade, criarAgendamento } from "../../api/agendamentos";
 import { Loja, Servico } from "../../types";
 import { COLORS, SPACING, RADIUS } from "../../constants";
 import { formatarPreco } from "../../utils";
 
 const VEICULOS = ["Carro", "Moto", "Caminhonete"];
+
+// Mesma regra do servidor: formas separadas por vírgula, ponto e vírgula ou quebra de linha.
+function formasDePagamento(loja: Loja): string[] {
+  const lista = String(loja.formasPagamento || "").split(/[\n;,]+/).map((f) => f.trim()).filter(Boolean);
+  return lista.length ? [...new Set(lista)] : ["A combinar no local"];
+}
 
 function gerarProximosDias(quantidade: number): { label: string; value: string; diaSemana: string }[] {
   const dias = [];
@@ -32,7 +38,7 @@ function gerarProximosDias(quantidade: number): { label: string; value: string; 
 
 export default function AgendamentoScreen({ route, navigation }: any) {
   const { loja, servicoId } = route.params as { loja: Loja; servicoId: number };
-  const { token, usuario } = useContext(AuthContext);
+  const { token } = useAuth();
 
   const servico = loja.servicos?.find((s) => s.id === servicoId) as Servico | undefined;
 
@@ -41,6 +47,9 @@ export default function AgendamentoScreen({ route, navigation }: any) {
   const [horaSelecionada, setHoraSelecionada] = useState<string | null>(null);
   const [veiculo, setVeiculo] = useState("Carro");
   const [notas, setNotas] = useState("");
+  const formas = formasDePagamento(loja);
+  const [formaPagamento, setFormaPagamento] = useState(formas[0]);
+  const [mensagemSlots, setMensagemSlots] = useState("");
   const [slots, setSlots] = useState<{ hora: string; disponivel: boolean }[]>([]);
   const [carregandoSlots, setCarregandoSlots] = useState(false);
   const [enviando, setEnviando] = useState(false);
@@ -61,10 +70,12 @@ export default function AgendamentoScreen({ route, navigation }: any) {
   async function buscarDisponibilidade(data: string) {
     setCarregandoSlots(true);
     try {
-      const resp = await getDisponibilidade(loja.id, data);
+      const resp = await getDisponibilidade(loja.id, servicoId, data);
       setSlots(resp.aberto ? resp.horarios : []);
-    } catch {
+      setMensagemSlots(resp.mensagem || "");
+    } catch (err: any) {
       setSlots([]);
+      setMensagemSlots(err.message || "Não foi possível consultar os horários.");
     } finally {
       setCarregandoSlots(false);
     }
@@ -81,12 +92,13 @@ export default function AgendamentoScreen({ route, navigation }: any) {
         servicoId: servico!.id,
         data: dataSelecionada,
         hora: horaSelecionada,
-        veiculo,
+        veiculo: veiculo.toLowerCase(),
         notas: notas.trim() || undefined,
+        formaPagamento,
       });
       Alert.alert(
-        "Agendado! ✅",
-        `Seu agendamento em ${loja.nome} foi confirmado para ${horaSelecionada} do dia ${dataSelecionada.split("-").reverse().join("/")}.`,
+        "Solicitação enviada ✅",
+        `Pedido em ${loja.nome} para ${horaSelecionada} do dia ${dataSelecionada.split("-").reverse().join("/")}. Aguarde a confirmação do estabelecimento; o código de retirada aparece em Meus agendamentos depois disso.`,
         [{ text: "Ver meus agendamentos", onPress: () => navigation.navigate("Agendamentos") }]
       );
     } catch (err: any) {
@@ -149,7 +161,7 @@ export default function AgendamentoScreen({ route, navigation }: any) {
         {carregandoSlots ? (
           <ActivityIndicator color={COLORS.primary} style={{ marginVertical: SPACING.md }} />
         ) : slots.length === 0 ? (
-          <Text style={styles.semSlots}>Loja fechada nesta data. Escolha outro dia.</Text>
+          <Text style={styles.semSlots}>{mensagemSlots || "Loja fechada nesta data. Escolha outro dia."}</Text>
         ) : (
           <View style={styles.slotsGrid}>
             {slots.map((slot) => {
@@ -194,6 +206,20 @@ export default function AgendamentoScreen({ route, navigation }: any) {
           ))}
         </View>
 
+        {/* Forma de pagamento (paga no estabelecimento) */}
+        <Text style={styles.secaoTitulo}>Forma de pagamento</Text>
+        <View style={[styles.veiculoRow, { flexWrap: "wrap" }]}>
+          {formas.map((f) => (
+            <TouchableOpacity
+              key={f}
+              style={[styles.veiculoBtn, formaPagamento === f && styles.veiculoBtnAtivo]}
+              onPress={() => setFormaPagamento(f)}
+            >
+              <Text style={[styles.veiculoTexto, formaPagamento === f && styles.veiculoTextoAtivo]}>{f}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
         {/* Observações */}
         <Text style={styles.secaoTitulo}>Observações (opcional)</Text>
         <TextInput
@@ -213,6 +239,7 @@ export default function AgendamentoScreen({ route, navigation }: any) {
             <Text style={styles.resumoItem}>🔧 {servico.nome}</Text>
             <Text style={styles.resumoItem}>📅 {dataSelecionada.split("-").reverse().join("/")} às {horaSelecionada}</Text>
             <Text style={styles.resumoItem}>{veiculo === "Carro" ? "🚗" : veiculo === "Moto" ? "🏍️" : "🚙"} {veiculo}</Text>
+            <Text style={styles.resumoItem}>💳 {formaPagamento} (pago no estabelecimento)</Text>
             <Text style={styles.resumoPreco}>{formatarPreco(servico.preco)}</Text>
           </View>
         )}
@@ -225,7 +252,7 @@ export default function AgendamentoScreen({ route, navigation }: any) {
         >
           {enviando
             ? <ActivityIndicator color="#fff" />
-            : <Text style={styles.btnConfirmarTexto}>Confirmar agendamento</Text>
+            : <Text style={styles.btnConfirmarTexto}>Solicitar agendamento</Text>
           }
         </TouchableOpacity>
 
