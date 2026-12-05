@@ -82,7 +82,7 @@ async function processarLote({ db = prisma, enviar = enviarNotificacao, clock = 
 }
 
 // Roda na inicialização e a cada intervalo, sem sobreposição local.
-// Sem EMAIL_USER/EMAIL_PASS as linhas ficam PENDENTES e saem quando o e-mail for configurado.
+// Sem e-mail configurado (SMTP_* ou EMAIL_USER/EMAIL_PASS) as linhas ficam PENDENTES e saem quando o e-mail for configurado.
 function iniciarNotificacoes({ intervaloMs = Number(process.env.NOTIFICACOES_INTERVALO_MS) || 15000,
   executar = processarLote, configurado = emailConfigurado, logger = console,
   agendar = setTimeout, cancelar = clearTimeout } = {}) {
@@ -96,7 +96,7 @@ function iniciarNotificacoes({ intervaloMs = Number(process.env.NOTIFICACOES_INT
     let repetir = false;
     try {
       if (!configurado()) {
-        if (!avisado) logger.log('Notificações de agendamento aguardando EMAIL_USER e EMAIL_PASS. Elas ficam na fila até o e-mail ser configurado.');
+        if (!avisado) logger.log('Notificações de agendamento aguardando a configuração de e-mail (SMTP_* ou EMAIL_USER/EMAIL_PASS). Elas ficam na fila até o e-mail ser configurado.');
         avisado = true;
       } else {
         const r = await executar({ workerId });

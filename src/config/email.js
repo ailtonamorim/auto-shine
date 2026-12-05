@@ -1,13 +1,24 @@
 const nodemailer = require("nodemailer");
 const emailUser = process.env.EMAIL_USER || "";
 const emailPass = process.env.EMAIL_PASS || "";
+// Servidor SMTP próprio (ex.: Brevo). O plano gratuito do Render bloqueia as portas
+// 25, 465 e 587; o Brevo também atende na 2525, que fica liberada.
+const smtpHost = process.env.SMTP_HOST || "";
+const smtpPort = Number(process.env.SMTP_PORT) || 2525;
+const smtpUser = process.env.SMTP_USER || "";
+const smtpPass = process.env.SMTP_PASS || "";
+const remetente = process.env.EMAIL_FROM || emailUser;
+const nomeRemetente = String(process.env.EMAIL_FROM_NAME || "AutoShine").replace(/["<>\r\n]/g, "");
+const tempos = { connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000 };
 let emailTransporter = null;
-if (emailUser && emailPass) {
+if (smtpHost && smtpUser && smtpPass && remetente) {
   emailTransporter = nodemailer.createTransport({
-    service: "gmail", auth: { user: emailUser, pass: emailPass },
-    connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000,
+    host: smtpHost, port: smtpPort, secure: smtpPort === 465, auth: { user: smtpUser, pass: smtpPass }, ...tempos,
   });
+} else if (emailUser && emailPass) {
+  emailTransporter = nodemailer.createTransport({ service: "gmail", auth: { user: emailUser, pass: emailPass }, ...tempos });
 }
+const de = () => `"${nomeRemetente}" <${remetente}>`;
 function escapeHtml(value) {
   return String(value || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
@@ -29,7 +40,7 @@ function linkConta(pagina, tipo, token, fragmento = false) {
 async function enviarMensagem({ para, nome, link, assunto, titulo, descricao, botao, prazo }) {
   if (!emailTransporter) throw new Error("EMAIL_NOT_CONFIGURED");
   const resultado = await emailTransporter.sendMail({
-    from: `"AutoShine" <${emailUser}>`, to: para, subject: assunto,
+    from: de(), to: para, subject: assunto,
     text: `Olá, ${nome}!\n${descricao}\n${botao}: ${link}\nO link expira em ${prazo}. Se não solicitou, ignore este e-mail.`,
     html: `<div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px">
       <h2>${escapeHtml(titulo)}</h2><p>Olá, <strong>${escapeHtml(nome)}</strong>!</p>
@@ -51,7 +62,7 @@ function emailConfigurado() {
 // Envio genérico usado pela fila de notificações de agendamento.
 async function enviarEmail({ para, assunto, texto, html }) {
   if (!emailTransporter) throw new Error("EMAIL_NOT_CONFIGURED");
-  const resultado = await emailTransporter.sendMail({ from: `"AutoShine" <${emailUser}>`, to: para, subject: assunto, text: texto, html });
+  const resultado = await emailTransporter.sendMail({ from: de(), to: para, subject: assunto, text: texto, html });
   if (!resultado.accepted?.length) throw new Error("EMAIL_NOT_ACCEPTED");
 }
 module.exports = { emailTransporter, enviarEmailReset, enviarEmailVerificacao, emailConfigurado, enviarEmail, linkApp };
