@@ -297,7 +297,7 @@ function resetScreen(search, responder) {
     };
   }
   const changes = { notices:[], calls:0, cleared:[], url:null };
-  const source = fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
+  const source = fs.readFileSync(path.join(__dirname,'../public/assets/js/app.js'),'utf8');
   const start = source.indexOf('function initResetSenhaPage()');
   const end = source.indexOf('// ── Inicialização por página', start);
   const context = {
@@ -366,7 +366,7 @@ test('tela: falha ao solicitar email mantém o formulário disponível', async (
 });
 test('telas carregam a política compartilhada antes do código principal', () => {
   for (const page of ['cadastro.html','cadastro-dono.html','reset-senha.html','perfil-usuario.html','admin.html']) {
-    const html=fs.readFileSync(path.join(__dirname,'..',page),'utf8');
+    const html=fs.readFileSync(path.join(__dirname,'..','public',page),'utf8');
     const policy=html.indexOf('src="assets/js/politica-senha.js"');
     assert.ok(policy>0 && policy<html.indexOf('src="assets/js/app.js"'));
   }

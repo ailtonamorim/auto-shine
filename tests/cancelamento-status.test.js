@@ -216,7 +216,7 @@ test('prazo é revalidado dentro da transação depois de esperar o bloqueio',as
   } finally {global.Date=RealDate;db.$transaction=transaction;}
 });
 test('interface usa permissões do servidor para botões e bloqueia somente horário no cliente',()=>{
-  const source=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
+  const source=fs.readFileSync(path.join(__dirname,'../public/assets/js/app.js'),'utf8');
   const ui={Intl,Date,parseTextList:value=>String(value||'').split(','),escapeHtml:value=>String(value??'').replaceAll('<','&lt;')};
   vm.createContext(ui);
   vm.runInContext(source.slice(source.indexOf('function bookingPaymentOptions'),source.indexOf('function createBookingListController')),ui);

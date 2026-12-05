@@ -211,7 +211,7 @@ test('parada durante execução não deixa novo timer',async()=>{
  job.parar();finish({proximoId:0});await job.pronto;assert.equal(count,0);
 });
 test('cartão expirado mostra motivo e não oferece edição, confirmação ou cancelamento',()=>{
- const source=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');const ui=vm.createContext({Intl});
+ const source=fs.readFileSync(path.join(__dirname,'../public/assets/js/app.js'),'utf8');const ui=vm.createContext({Intl});
  vm.runInContext(source.slice(source.indexOf('function bookingServiceName('),source.indexOf('function createBookingListController(')),ui);ui.escapeHtml=String;ui.bookingUnread=()=>[];ui.bookingDateLabel=String;ui.bookingHistoryHtml=()=>'';
  const html=ui.bookingCardHtml(past({status:'expirado'}),'parceiro');assert.match(html,/Expirado automaticamente/);assert.match(html,/booking-status-expired/);assert.doesNotMatch(html,/data-booking-action/);
 });

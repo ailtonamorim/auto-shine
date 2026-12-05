@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../assets/js/app.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/assets/js/app.js'), 'utf8');
 const helpers = source.slice(source.indexOf('function emailCadastroValido('), source.indexOf('// ── Acesso do dono'));
 function setup() {
   const elements = {}, state = { redirects: [], notices: [], stored: {}, cleared: [] };

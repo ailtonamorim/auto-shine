@@ -98,7 +98,7 @@ function environment() {
   const context = vm.createContext({ document, window, HTMLElement: Element, URL, Date: ClockDate,
     sessionStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
   });
-  const source = fs.readFileSync(path.join(__dirname, '../../assets/js/app.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../../public/assets/js/app.js'), 'utf8');
   const feedback = source.slice(source.indexOf('// Feedback visual'), source.indexOf('function initializePasswordVisibilityToggles'));
   const confirmation = source.slice(source.indexOf('function ensureConfirmDialog'), source.indexOf('// ── Utilitários'));
   const escape = source.slice(source.indexOf('function escapeHtml'), source.indexOf('function createSlug'));

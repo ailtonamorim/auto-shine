@@ -1,0 +1,78 @@
+const HttpError = require("../core/HttpError");
+
+const TIPOS = ["loja", "avaliacao", "agendamento"];
+const MOTIVOS_LOJA = new Set([
+  "Informações divergentes",
+  "Preço diferente do anunciado",
+  "Atendimento inadequado",
+  "Conteúdo incorreto",
+  "Outro motivo",
+]);
+
+/** Denúncias abertas pelos clientes contra lojas, avaliações ou agendamentos. */
+class DenunciaService {
+  constructor({ denuncias, lojas, avaliacoes, agendamentos, notificacoes }) {
+    this.denuncias = denuncias;
+    this.lojas = lojas;
+    this.avaliacoes = avaliacoes;
+    this.agendamentos = agendamentos;
+    this.notificacoes = notificacoes;
+  }
+
+  async criar(usuarioId, corpo = {}) {
+    const tipo = String(corpo?.tipo || "").trim().toLowerCase();
+    const motivo = String(corpo?.motivo || "").trim();
+    const detalhes = String(corpo?.detalhes || "").trim();
+    const lojaId = corpo?.lojaId ? Number(corpo.lojaId) : null;
+    const avaliacaoId = corpo?.avaliacaoId ? Number(corpo.avaliacaoId) : null;
+    const agendamentoId = corpo?.agendamentoId ? Number(corpo.agendamentoId) : null;
+
+    if (!TIPOS.includes(tipo)) throw new HttpError(400, "Tipo de denúncia inválido.");
+    if (motivo.length < 4) throw new HttpError(400, "Informe um motivo para a denúncia.");
+    if (tipo === "loja" && !MOTIVOS_LOJA.has(motivo)) throw new HttpError(400, "Selecione um motivo válido para denunciar a loja.");
+
+    const data = {
+      tipo,
+      motivo: motivo.slice(0, 120),
+      detalhes: detalhes ? detalhes.slice(0, 600) : null,
+      status: tipo === "loja" ? "pendente" : "aberta",
+      usuarioId,
+    };
+    Object.assign(data, await this.alvo(tipo, { lojaId, avaliacaoId, agendamentoId, usuarioId }));
+
+    return this.denuncias.transacao(async (tx) => {
+      const criada = await this.denuncias.criar(data, {}, tx);
+      if (data.lojaId) {
+        await this.notificacoes.notificarLoja({
+          lojaId: data.lojaId,
+          titulo: "Nova denúncia recebida",
+          mensagem: `Sua loja recebeu uma denúncia pelo motivo: ${data.motivo}. A equipe fará a análise.`,
+          tipo: "DENUNCIA_RECEBIDA",
+        }, tx);
+      }
+      return criada;
+    });
+  }
+
+  /** Confere se o item denunciado existe e devolve os vínculos da denúncia. */
+  async alvo(tipo, { lojaId, avaliacaoId, agendamentoId, usuarioId }) {
+    if (tipo === "loja") {
+      if (!lojaId) throw new HttpError(400, "Informe a loja denunciada.");
+      const loja = await this.lojas.buscarPorId(lojaId, { select: { id: true } });
+      if (!loja) throw new HttpError(404, "Loja não encontrada.");
+      return { lojaId: loja.id };
+    }
+    if (tipo === "avaliacao") {
+      if (!avaliacaoId) throw new HttpError(400, "Informe a avaliação denunciada.");
+      const avaliacao = await this.avaliacoes.buscarPorId(avaliacaoId, { select: { id: true, lojaId: true } });
+      if (!avaliacao) throw new HttpError(404, "Avaliação não encontrada.");
+      return { avaliacaoId: avaliacao.id, lojaId: avaliacao.lojaId };
+    }
+    if (!agendamentoId) throw new HttpError(400, "Informe o agendamento denunciado.");
+    const agendamento = await this.agendamentos.buscarPrimeiro({ id: agendamentoId, usuarioId }, { select: { id: true, lojaId: true } });
+    if (!agendamento) throw new HttpError(404, "Agendamento não encontrado.");
+    return { agendamentoId: agendamento.id, lojaId: agendamento.lojaId };
+  }
+}
+
+module.exports = DenunciaService;

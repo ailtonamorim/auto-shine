@@ -14,6 +14,8 @@ Marketplace responsivo para lava jatos e estética automotiva, com cadastro de c
 
 ## Telas
 
+As páginas ficam em `public/` (e os arquivos de estilo, scripts e imagens em `public/assets/`).
+
 1. `index.html` - home com busca, categorias e lojas publicadas
 2. `mapa.html` - mapa com estabelecimentos, filtros e rota
 3. `perfil.html` - perfil real de uma loja via `shopId`
@@ -34,6 +36,39 @@ Nos módulos de usuários, parceiros e avaliações, o administrador pode bloque
 No painel administrativo, lojas podem ser inativadas por 30 dias sem apagar seus dados, serviços ou agendamentos. Elas deixam de aparecer nas listagens públicas durante esse período e voltam automaticamente ao fim do prazo; também podem ser reativadas manualmente pelo painel.
 
 O painel também mostra a saúde operacional de cada loja. A classificação considera cancelamentos e avaliações dos últimos 30 dias e o tempo desde o último agendamento concluído. A análise roda ao iniciar o servidor e diariamente às 02:00; filtros rápidos de saúde e aprovação exibem contagens e atualizam a listagem sem recarregar a página. A API administrativa aceita `health` (`HEALTHY`, `WARNING` ou `CRITICAL`), `statusAprovacao` e `bloqueado` em `/api/admin/stores` (o filtro de saúde também aceita `healthStatus` em `/api/admin/lojas`).
+
+## Arquitetura (MVC em camadas)
+
+O backend segue camadas com responsabilidade única. Uma requisição percorre:
+
+```
+rota (routes/) → controller (controllers/) → service (services/) → repository (repositories/) → Prisma/PostgreSQL
+```
+
+| Pasta | Responsabilidade |
+| --- | --- |
+| `server.js` | Ponto de entrada: valida o ambiente, sobe o HTTP e inicia as rotinas em segundo plano. |
+| `src/app.js` | Monta o Express (sessão, segurança, rotas da API e páginas). |
+| `src/config/` | Ambiente (`env.js`), banco (`database.js`), e-mail, login com Google (`passport.js`) e caminhos (`paths.js`). |
+| `src/routes/` | Só o mapa URL → middleware → ação. Cada arquivo também monta suas dependências (injeção de dependência). |
+| `src/controllers/` | Classes que leem a requisição e escrevem a resposta HTTP. Não têm regra de negócio nem acesso ao banco. |
+| `src/services/` | Classes com as regras de negócio. Lançam `HttpError` e não conhecem o Express. |
+| `src/repositories/` | Classes que fazem as consultas ao Prisma. Única camada que fala com o banco. |
+| `src/core/` | Classes base: `BaseController` (tratamento de erros), `BaseRepository` (CRUD genérico) e `HttpError`. |
+| `src/middlewares/` | Autenticação, cabeçalhos de segurança, limites de requisição e upload de anexos. |
+| `src/utils/` | Funções puras reaproveitadas (validações, agenda, criptografia, tokens). |
+| `public/` | Views: páginas HTML e `assets/` (CSS, JS do navegador, imagens e uploads). |
+| `scripts/` | Utilitários de linha de comando (`check.js`, `database-admin.js`, migrações de dados). |
+| `docs/` | Documentação e anotações de integração do grupo. |
+| `app/` | Aplicativo mobile (Expo/React Native). |
+
+Princípios aplicados:
+
+- **Responsabilidade única (S):** cada classe cuida de uma coisa. Por exemplo, `ParceiroService` cuida das regras do parceiro e `DonoRepository` das consultas.
+- **Aberto/fechado (O):** o tratamento de erros fica no `BaseController`, e cada controller só informa as mensagens próprias.
+- **Substituição de Liskov (L):** todos os repositórios herdam de `BaseRepository` e podem ser usados no lugar dele.
+- **Segregação de interfaces (I):** cada service recebe só os repositórios de que precisa.
+- **Inversão de dependência (D):** os services recebem repositórios e serviços externos (e-mail, Google, geocodificação) pelo construtor. Por isso os testes trocam o banco por um falso sem mudar o código.
 
 ## Configuração
 
@@ -116,8 +151,8 @@ A rota `GET /api/validacoes/cnpj/:cnpj` valida os dígitos do CNPJ e consulta a 
 
 O servidor aplica headers básicos de segurança, limite de tentativas em rotas sensíveis e serve somente as páginas HTML públicas e a pasta `assets`.
 
-Fotos de lojas podem usar URLs `http/https` ou caminhos locais dentro de `assets/img`, por exemplo `assets/img/eco-brilho-estetica.png`.
-O painel do parceiro também permite upload real de fotos, salvas em `assets/uploads`.
+Fotos de lojas podem usar URLs `http/https` ou caminhos locais dentro de `public/assets/img` (gravados como `assets/img/...`), por exemplo `assets/img/eco-brilho-estetica.png`.
+O painel do parceiro também permite upload real de fotos, salvas em `public/assets/uploads`.
 
 ## Moderação de imagens
 
@@ -180,7 +215,7 @@ Moderação de avaliações e fotos. Avaliações públicas sem moderação pode
 Painel admin mais completo: usuários, donos, agendamentos, avaliações, denúncias, logs e auditoria.
 
 Usabilidade
-Trocar muitos alert()/confirm() por toasts, mensagens inline e modais melhores. O JS usa bastante isso, por exemplo em assets/js/app.js (line 2236) e vários outros fluxos.
+Trocar muitos alert()/confirm() por toasts, mensagens inline e modais melhores. O JS usa bastante isso, por exemplo em public/assets/js/app.js (line 2236) e vários outros fluxos.
 
 Melhorar estados de loading. Em login, cadastro, upload e agendamento, o usuário precisa perceber que algo está processando.
 

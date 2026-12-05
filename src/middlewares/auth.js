@@ -1,14 +1,7 @@
 const jwt = require("jsonwebtoken");
 const prisma = require("../config/database");
 const { jwtSecret } = require("../utils/tokens");
-
-function duracaoSessaoMs() {
-  const minutos = Number(process.env.SESSION_MAX_MINUTES ?? 15);
-  if (!Number.isInteger(minutos) || minutos < 1 || minutos > 1440) {
-    throw new Error("SESSION_MAX_MINUTES deve ser um numero inteiro entre 1 e 1440.");
-  }
-  return minutos * 60 * 1000;
-}
+const { duracaoSessaoMs } = require("../config/env");
 
 const authCookieName = "autoshine_auth";
 const protectedClientPages = new Set(["agendamento.html", "favoritos.html", "meus-agendamentos.html", "perfil-usuario.html"]);

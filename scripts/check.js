@@ -28,15 +28,16 @@ const htmlPages = [
 
 const requiredFiles = [
   "server.js",
-  "database-admin.js",
+  "src/app.js",
+  "scripts/database-admin.js",
   "package.json",
   "README.md",
   ".env.example",
-  "assets/css/styles.css",
-  "assets/js/app.js",
+  "public/assets/css/styles.css",
+  "public/assets/js/app.js",
   "prisma/schema.prisma",
   "prisma/seed.js",
-  ...htmlPages,
+  ...htmlPages.map((page) => `public/${page}`),
 ];
 
 function fullPath(relativePath) {
@@ -90,35 +91,24 @@ function runCommand(label, command, args, options = {}) {
   logFail(`${label}\n${output || `Comando falhou: ${command} ${args.join(" ")}`}`);
 }
 
+/** Todos os .js de uma pasta (recursivo). */
+function listarJs(pasta) {
+  const dir = fullPath(pasta);
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((item) => {
+    const relativo = `${pasta}/${item.name}`;
+    if (item.isDirectory()) return listarJs(relativo);
+    return item.name.endsWith(".js") ? [relativo] : [];
+  });
+}
+
 function checkJavaScriptSyntax() {
   [
     "server.js",
-    "database-admin.js",
-    "assets/js/app.js",
-    "assets/js/tema.js",
-    "assets/js/menu-perfil.js",
-    "assets/js/perfil-usuario.js",
-    "assets/js/perfil-dono.js",
-    "src/routes/profile.js",
-    "src/services/expiracao-agendamentos.js",
-    "src/utils/agendamento-expiracao.js",
-    "src/utils/agendamento-regras.js",
-    "src/routes/agendamentos.js",
-    "src/routes/admin.js",
-    "src/routes/lojas.js",
-    "src/utils/agenda.js",
-    "src/utils/tokens.js",
-    "src/routes/auth.js",
-    "src/routes/dono.js",
-    "src/routes/resetSenha.js",
-    "src/routes/verificacaoEmail.js",
-    "src/routes/defesaDenuncia.js",
-    "src/utils/verificacao-email.js",
-    "src/utils/conta-google.js",
-    "src/config/email.js",
-    "src/middlewares/auth.js",
-    "assets/js/verificar-email.js",
+    "scripts/database-admin.js",
     "prisma/seed.js",
+    ...listarJs("src"),
+    ...listarJs("public/assets/js"),
   ].forEach((relativePath) => {
     if (!fileExists(relativePath)) return;
     runCommand(`Sintaxe JS valida: ${relativePath}`, process.execPath, ["--check", fullPath(relativePath)]);
@@ -166,7 +156,7 @@ function normalizeReference(page, reference) {
 function checkHtmlReferences() {
   const referencePattern = /\b(?:href|src)=["']([^"']+)["']/gi;
 
-  htmlPages.forEach((page) => {
+  htmlPages.map((page) => `public/${page}`).forEach((page) => {
     if (!fileExists(page)) return;
 
     const html = fs.readFileSync(fullPath(page), "utf8");

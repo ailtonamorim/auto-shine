@@ -1,5 +1,5 @@
 const crypto = require("crypto");
-const { erroSenha } = require("../../assets/js/politica-senha");
+const { erroSenha } = require("../../public/assets/js/politica-senha");
 
 function hashTokenRecuperacao(token) {
   return crypto.createHash("sha256").update(token).digest("hex");

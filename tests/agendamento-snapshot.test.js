@@ -174,7 +174,7 @@ test('cadastro e edição de serviço rejeitam preço e duração inválidos',as
   }
 });
 
-const source=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
+const source=fs.readFileSync(path.join(__dirname,'../public/assets/js/app.js'),'utf8');
 const ui=vm.createContext({ Intl });
 vm.runInContext(source.slice(source.indexOf('function bookingServiceName('),source.indexOf('function createBookingListController(')),ui);
 ui.escapeHtml=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');

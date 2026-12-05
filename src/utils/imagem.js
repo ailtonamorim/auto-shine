@@ -16,7 +16,7 @@ const imageModerationBlockedCategories = new Set(
     .split(",").map((item) => item.trim().toLowerCase()).filter(Boolean),
 );
 
-const uploadsDir = path.join(__dirname, "..", "..", "assets", "uploads");
+const { uploadsImagens: uploadsDir } = require("../config/paths");
 
 function normalizarNomeArquivoExterno(nomeArquivo) {
   const extensao = path.extname(path.basename(String(nomeArquivo || ""))).toLowerCase();
