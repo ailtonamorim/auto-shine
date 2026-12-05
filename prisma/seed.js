@@ -6,22 +6,33 @@ const { comAgendaBloqueada } = require('../src/utils/agenda-transacao');
 const { validarHorario, duracaoReserva } = require('../src/utils/agenda');
 const prisma = new PrismaClient();
 
+// O login exige e-mail verificado. As contas de demonstração usam e-mails
+// fictícios (@autoshine.local), que não recebem o link de confirmação, então
+// já nascem verificadas. Contas que já têm e-mail ou verificação não mudam.
 async function upsertDono({ nome, login, cnpj }) {
   const senha = await bcrypt.hash("autoshine123", 10);
-  return prisma.dono.upsert({
+  const email = `${login}@autoshine.local`;
+  const dono = await prisma.dono.upsert({
     where: { login },
     update: { nome, cnpj },
-    create: { nome, login, cnpj, senha },
+    create: { nome, login, cnpj, senha, email, emailVerificadoEm: new Date() },
+  });
+  if (dono.emailVerificadoEm && dono.email) return dono;
+  return prisma.dono.update({
+    where: { id: dono.id },
+    data: { email: dono.email || email, emailVerificadoEm: dono.emailVerificadoEm || new Date() },
   });
 }
 
 async function upsertUsuario({ nome, email, cpf, telefone }) {
   const senha = await bcrypt.hash("cliente123", 10);
-  return prisma.usuario.upsert({
+  const usuario = await prisma.usuario.upsert({
     where: { email },
     update: { nome, cpf, telefone },
-    create: { nome, email, cpf, telefone, senha },
+    create: { nome, email, cpf, telefone, senha, emailVerificadoEm: new Date() },
   });
+  if (usuario.emailVerificadoEm) return usuario;
+  return prisma.usuario.update({ where: { id: usuario.id }, data: { emailVerificadoEm: new Date() } });
 }
 
 function localDateKey(offsetDays = 0) {
