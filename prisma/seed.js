@@ -557,8 +557,12 @@ async function main() {
   );
 
   const agendamentoFinalizadoData = nextOpenDate(lojaPremium, -5);
-  const agendamentoPendenteData = nextOpenDate(lojaCentro, 1);
-  const agendamentoConfirmadoData = nextOpenDate(lojaEco, 2);
+  // A apresentação é na terça (08/12/2026) à noite. Um pedido pendente expira no horário
+  // marcado, então as reservas ativas da demo ficam a partir de quarta (09/12) para
+  // continuarem válidas até lá. Depois dessa data, volta a usar os próximos dias.
+  const diasAteQuarta = Math.ceil((new Date("2026-12-09T12:00:00") - new Date()) / 86400000);
+  const agendamentoPendenteData = nextOpenDate(lojaCentro, Math.max(1, diasAteQuarta));
+  const agendamentoConfirmadoData = nextOpenDate(lojaEco, Math.max(2, diasAteQuarta));
 
   await upsertDemoAgendamento({
     usuario: clienteDemo,
