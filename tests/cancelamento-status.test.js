@@ -7,7 +7,7 @@ const express = require('express');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-let shops, services, bookings, audit, sequence, queue, failAudit;
+let shops, services, bookings, audit, sequence, queue, failAudit, reviews=[];
 function matches(row, where = {}) {
   return row && Object.entries(where).every(([key,value]) => {
     if (key === 'loja') return matches(shops.find(s=>s.id===row.lojaId),value);
@@ -36,6 +36,7 @@ const db={
     async updateMany({where,data}) { const rows=bookings.filter(b=>matches(b,where));for(const row of rows)apply(row,data);return {count:rows.length}; },
     async update({where,data}) { const row=bookings.find(b=>matches(b,where));apply(row,data);return details(row); },
   },
+  avaliacao: { async findMany({where}) { return reviews.filter(r=>matches(r,where)).map(r=>({lojaId:r.lojaId})); } },
   alteracaoAgendamento: { async create({data}) { if(failAudit)throw new Error('Falha simulada de histórico');audit.push(structuredClone(data));return data; } },
   async $transaction(fn,options) {
     // A fila só é adquirida quando a implementação executa SELECT ... FOR UPDATE.
@@ -71,6 +72,7 @@ let server,base;
 before(async()=>{server=app.listen(0,'127.0.0.1');await once(server,'listening');base=`http://127.0.0.1:${server.address().port}`;});
 after(async()=>new Promise(resolve=>server.close(resolve)));
 beforeEach(()=>{
+  reviews=[];
   shops=[{id:1,donoId:1,nome:'Loja',descricao:'Teste',endereco:'Rua',latitude:-16,longitude:-49,fotoUrl:'assets/img/logo.svg',bloqueado:false,formasPagamento:'Pix',agendaDias:'0,1,2,3,4,5,6',agendaHorarios:'08:00,09:00,09:30,10:00,10:30,11:00,16:00,17:00',agendaFechamento:'18:00',agendaBloqueios:[],capacidadeSimultanea:1}];
   services=[{id:1,lojaId:1,nome:'Lavagem',preco:80,duracao:'1h30'},{id:2,lojaId:1,nome:'Rápida',preco:40,duracao:'30 min'}];
   bookings=[];audit=[];sequence=1;queue=Promise.resolve();failAudit=false;
@@ -171,10 +173,19 @@ test('HTTP: parceiro finaliza só com o código de retirada, mesmo antes do tér
   assert.equal((await retirada('A1B2C3')).status,409);
   assert.equal(audit.length,2);assert.match(audit[1].motivo,/código de retirada|código do cliente/);
 });
-test('HTTP: o cliente vê o próprio código; o parceiro não',async()=>{
+test('HTTP: o cliente só vê o código depois da confirmação; o parceiro nunca',async()=>{
   bookings.push(booking({codigoRetirada:'0A0B0C'}));
+  assert.equal((await req('/agendamentos/me')).agendamentos[0].codigoRetirada,undefined,'pendente não mostra o código');
+  bookings[0].status='confirmado';
   assert.equal((await req('/agendamentos/me')).agendamentos[0].codigoRetirada,'0A0B0C');
   assert.equal((await req('/agendamentos/dono')).agendamentos[0].codigoRetirada,undefined);
+});
+test('HTTP: lojaJaAvaliada considera só as avaliações do próprio cliente',async()=>{
+  bookings.push(booking({status:'finalizado'}));
+  reviews.push({lojaId:1,usuarioId:2});
+  assert.equal((await req('/agendamentos/me')).agendamentos[0].lojaJaAvaliada,false,'avaliação de outro cliente não conta');
+  reviews.push({lojaId:1,usuarioId:1});
+  assert.equal((await req('/agendamentos/me')).agendamentos[0].lojaJaAvaliada,true);
 });
 test('HTTP: admin exige revisão e motivo, registra autor e avisa as duas partes',async()=>{
   bookings.push(booking());

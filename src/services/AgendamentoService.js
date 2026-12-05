@@ -30,10 +30,11 @@ class AgendamentoService {
    * @param {Function} deps.enfileirarNotificacoes outbox de notificações
    * @param {Function} deps.sincronizarExpirados marca reservas vencidas como expiradas
    */
-  constructor({ agendamentos, lojas, servicos, comAgendaBloqueada, enfileirarNotificacoes, sincronizarExpirados }) {
+  constructor({ agendamentos, lojas, servicos, avaliacoes, comAgendaBloqueada, enfileirarNotificacoes, sincronizarExpirados }) {
     this.agendamentos = agendamentos;
     this.lojas = lojas;
     this.servicos = servicos;
+    this.avaliacoes = avaliacoes;
     this.comAgendaBloqueada = comAgendaBloqueada;
     this.enfileirarNotificacoes = enfileirarNotificacoes;
     this.sincronizarExpirados = sincronizarExpirados;
@@ -146,7 +147,22 @@ class AgendamentoService {
     const carregar = () => this.agendamentos.listarComDetalhes(AgendamentoService.acesso(tipo, ator));
     let agendamentos = await carregar();
     if (await this.sincronizarExpirados(agendamentos)) agendamentos = await carregar();
-    return agendamentos.map((ag) => comRegras(ag, tipo));
+    const lista = agendamentos.map((ag) => comRegras(ag, tipo));
+    if (tipo !== "cliente") return lista;
+    // O cliente avalia cada loja uma vez: o botão "Avaliar" some nas lojas já avaliadas.
+    const avaliadas = await this.lojasAvaliadas(ator.usuario.id);
+    return lista.map((ag) => ({ ...ag, lojaJaAvaliada: avaliadas.has(ag.lojaId) }));
+  }
+
+  async lojasAvaliadas(usuarioId) {
+    if (!this.avaliacoes || !Number.isSafeInteger(usuarioId)) return new Set();
+    try {
+      const feitas = await this.avaliacoes.listar({ where: { usuarioId }, select: { lojaId: true } });
+      return new Set(feitas.map((a) => a.lojaId));
+    } catch (err) {
+      console.error("Não foi possível consultar as avaliações do cliente:", err.message);
+      return new Set();
+    }
   }
 
   async disponibilidadeParaReagendar(id, tipo, ator, data) {

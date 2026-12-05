@@ -5,6 +5,7 @@ const detalhes = {
   loja: { select: { id: true, nome: true, endereco: true, agendaDias: true, agendaHorarios: true, capacidadeSimultanea: true, agendaFechamento: true, agendaBloqueios: true, formasPagamento: true } },
   servico: { select: { id: true, nome: true, preco: true, duracao: true } },
   usuario: { select: { nome: true, email: true } },
+  avaliacao: { select: { id: true } },
   alteracoes: { orderBy: [{ createdAt: "desc" }, { id: "desc" }] },
 };
 

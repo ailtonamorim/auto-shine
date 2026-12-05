@@ -77,9 +77,11 @@ function comRegras(ag, tipo, now = new Date()) {
     catch (err) { motivoFinalizar = err.message; }
   }
   const formatar = valor => new Date(valor * 60000).toISOString().slice(0, 16).replace('T', ' ');
-  // O código de retirada é só do cliente: se o parceiro o visse, ele não comprovaria a entrega.
+  // O código de retirada é só do cliente, e só depois que o estabelecimento confirma:
+  // se o parceiro o visse, ele não comprovaria a entrega.
   const { codigoRetirada, ...semCodigo } = ag;
-  return { ...(tipo === 'cliente' ? ag : semCodigo), regras: {
+  const mostrarCodigo = tipo === 'cliente' && ativo && ag.status === 'confirmado';
+  return { ...(mostrarCodigo ? ag : semCodigo), regras: {
     antecedenciaMinutos: c.prazo, fuso: 'America/Sao_Paulo', expiracaoPendente,
     limiteCancelamento: formatar(c.inicio - c.prazo), fimPrevisto: c.fim === null ? null : formatar(c.fim),
     podeEditar: ativo && (privilegiado || c.inicio > c.agora),
