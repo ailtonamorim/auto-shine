@@ -1068,11 +1068,21 @@ function loadSavedHomePosition() {
 }
 
 // ── Filtro de categoria (home) ───────────────────────────────────────────────
+// Texto sem acentos e em minúsculas, para a busca achar "higienizacao" e "Higienização".
+function textoBusca(value) {
+  return String(value || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+}
+
 function initCategoryFilter() {
   const categoryList = document.getElementById("category-list");
-  if (!categoryList) return;
+  const searchInput = document.getElementById("shop-search");
+  const priceFilter = document.getElementById("price-filter");
 
-  categoryList.addEventListener("click", (event) => {
+  // Busca vinda da página inicial: servicos.html?q=...
+  const termoInicial = new URLSearchParams(window.location.search).get("q");
+  if (searchInput && termoInicial) searchInput.value = termoInicial.slice(0, 80);
+
+  categoryList?.addEventListener("click", (event) => {
     const button = event.target.closest(".chip");
     if (!button) return;
 
@@ -1082,16 +1092,32 @@ function initCategoryFilter() {
     if (homeUserPosition) applyHomeLocationRanking();
     else applyHomeFilters();
   });
+  document.getElementById("shop-filters")?.addEventListener("submit", (event) => { event.preventDefault(); applyHomeFilters(); });
+  searchInput?.addEventListener("input", applyHomeFilters);
+  priceFilter?.addEventListener("change", applyHomeFilters);
 }
 
 function applyHomeFilters() {
   const category = document.querySelector("#category-list .chip.active")?.dataset.category || "todos";
+  const palavrasCategoria = category === "todos" ? [] : category.split("|");
+  const termos = textoBusca(document.getElementById("shop-search")?.value).split(/\s+/).filter(Boolean);
+  const precoMaximo = Number(document.getElementById("price-filter")?.value) || 0;
+  const cards = document.querySelectorAll("#shop-grid .shop-card");
+  let visiveis = 0;
 
-  document.querySelectorAll("#shop-grid .shop-card").forEach((card) => {
+  cards.forEach((card) => {
     const services = card.dataset.services || "";
-    const matchesCategory = category === "todos" || services.includes(category);
-    card.style.display = matchesCategory ? "" : "none";
+    const matchesCategory = !palavrasCategoria.length || palavrasCategoria.some((p) => services.includes(p));
+    const busca = card.dataset.search || "";
+    const matchesSearch = termos.every((t) => busca.includes(t));
+    const matchesPrice = !precoMaximo || Number(card.dataset.precoMedio || 9999) <= precoMaximo;
+    const visivel = matchesCategory && matchesSearch && matchesPrice;
+    card.style.display = visivel ? "" : "none";
+    if (visivel) visiveis += 1;
   });
+
+  const vazio = document.getElementById("shop-filter-empty");
+  if (vazio) vazio.classList.toggle("hidden", !cards.length || visiveis > 0);
 }
 
 function updateHomeLocationStatus(message) {
@@ -1408,10 +1434,9 @@ function buildHomeCard(loja) {
   const isFavorited = Boolean(loja.isFavorited);
 
   const servicos = loja.servicos || [];
-  const serviceText = [loja.categoria || "", ...servicos.map((s) => normalizeCategory(s.nome))]
-    .join(" ")
-    .trim();
+  const serviceText = textoBusca([loja.categoria || "", ...servicos.map((s) => s.nome)].join(" "));
   article.dataset.services = serviceText;
+  article.dataset.search = textoBusca(`${loja.nome} ${loja.endereco || ""} ${serviceText}`);
   article.dataset.ownerCreated = "1";
   article.dataset.shopId = String(loja.id);
   article.dataset.latitude = String(loja.latitude ?? "");

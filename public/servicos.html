@@ -68,6 +68,27 @@
     </section>
 
     <section class="listing reveal-item">
+      <form class="shop-filters" id="shop-filters" role="search">
+        <div class="shop-filters-row">
+          <input type="search" id="shop-search" name="q" placeholder="Buscar por nome, bairro ou serviço" aria-label="Buscar lava jato por nome, bairro ou serviço" autocomplete="off" />
+          <select id="price-filter" aria-label="Filtrar por preço">
+            <option value="">Qualquer preço</option>
+            <option value="50">Até R$ 50</option>
+            <option value="80">Até R$ 80</option>
+            <option value="120">Até R$ 120</option>
+            <option value="200">Até R$ 200</option>
+          </select>
+        </div>
+        <div class="chip-list" id="category-list" aria-label="Categorias">
+          <button type="button" class="chip active" data-category="todos">Todos</button>
+          <button type="button" class="chip" data-category="lavagem|express|eco">Lavagem</button>
+          <button type="button" class="chip" data-category="polimento|farol|farois">Polimento</button>
+          <button type="button" class="chip" data-category="higienizacao|sanitizacao|impermeabilizacao">Higienização</button>
+          <button type="button" class="chip" data-category="vitrificacao|ppf|protecao">Vitrificação e proteção</button>
+          <button type="button" class="chip" data-category="caminhonete|bau|utilitario">Utilitários</button>
+        </div>
+      </form>
+
       <div class="sort-bar">
         <span class="sort-bar-label">Ordenar por</span>
         <div class="sort-bar-chips">
@@ -79,6 +100,7 @@
       </div>
 
       <div id="shop-grid" class="shop-grid"></div>
+      <p class="empty-copy hidden" id="shop-filter-empty" role="status">Nenhum lava jato encontrado com esses filtros.</p>
     </section>
   </main>
 

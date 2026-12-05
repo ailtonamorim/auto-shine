@@ -315,6 +315,22 @@ p {
   margin: 0 0 4px;
 }
 
+.shop-filters {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.shop-filters-row {
+  display: grid;
+  grid-template-columns: 1fr minmax(150px, 200px);
+  gap: 10px;
+}
+
+@media (max-width: 580px) {
+  .shop-filters-row { grid-template-columns: 1fr; }
+}
+
 .sort-bar {
   display: flex;
   align-items: center;
