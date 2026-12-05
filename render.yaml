@@ -17,8 +17,9 @@ services:
         generateValue: true
       - key: ADMIN_LOGIN
         value: admin
+      # A senha do admin não fica no repositório: defina no painel do Render.
       - key: ADMIN_SENHA
-        value: autoshine@2024
+        sync: false
       - key: GEOCODING_USER_AGENT
         value: AutoShine Marketplace/1.0
       - key: IMAGE_MODERATION_ENABLED

@@ -46,7 +46,8 @@ test('campo: mostra inválido, válido e obrigatório sem enviar e-mail nem nave
   assert.equal(input.attributes['aria-invalid'], 'true'); assert.match(message.className, /is-invalid/);
   input.value = 'pessoa@example.com'; input.listeners.input();
   assert.equal(input.attributes['aria-invalid'], 'false'); assert.match(message.className, /is-valid/);
-  assert.match(message.textContent, /Formato/); assert.match(message.textContent, /após criar a conta/);
+  // O texto passou a ser "Email válido. Confirme no seu e-mail após criar a conta."
+  assert.match(message.textContent, /válido/i); assert.match(message.textContent, /após criar a conta/);
   input.value = ''; assert.equal(validate(true), false); assert.match(message.textContent, /Informe/);
   form.listeners.reset(); assert.equal(message.textContent, ''); assert.equal(input.attributes['aria-invalid'], 'false');
   assert.equal(state.redirects.length, 0); assert.deepEqual(state.stored, {});
