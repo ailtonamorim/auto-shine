@@ -203,7 +203,7 @@ async function initOwnerProfilePage() {
 
   document.getElementById("owner-logout-btn")?.addEventListener("click", async () => {
     try {
-      await logoutFromServer();
+      await logoutFromServer("partner");
     } catch (error) {
       notify(error.message || "Não foi possível encerrar a sessão.");
       return;

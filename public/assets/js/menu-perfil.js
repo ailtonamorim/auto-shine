@@ -1,3 +1,64 @@
+/*
+ * Sessão por aba.
+ * Cada aba guarda o próprio login no sessionStorage. Assim, entrar como parceiro
+ * numa aba não troca nem apaga a conta de cliente aberta em outra aba.
+ * O localStorage guarda só o último login, para uma aba nova já abrir logada
+ * com ele. Uma aba nova recebe apenas um perfil: o do último login.
+ */
+(function () {
+  const CHAVES_POR_PAPEL = {
+    client: ["autoshine:current-user", "autoshine:token"],
+    partner: ["autoshine:dono-token"],
+    admin: ["autoshine:admin-token"],
+  };
+  const PAPEL_DA_CHAVE = {};
+  Object.entries(CHAVES_POR_PAPEL).forEach(([papel, chaves]) => chaves.forEach((c) => { PAPEL_DA_CHAVE[c] = papel; }));
+  const ABA_INICIADA = "autoshine:aba-iniciada";
+  const ULTIMO_PAPEL = "autoshine:ultimo-papel";
+
+  try {
+    if (!sessionStorage.getItem(ABA_INICIADA)) {
+      const salvo = localStorage.getItem(ULTIMO_PAPEL);
+      // Antes desta versão só existia um perfil por navegador: usa o que estiver salvo.
+      const papel = CHAVES_POR_PAPEL[salvo]
+        ? salvo
+        : Object.keys(CHAVES_POR_PAPEL).find((p) => CHAVES_POR_PAPEL[p].some((c) => localStorage.getItem(c)));
+      (CHAVES_POR_PAPEL[papel] || []).forEach((c) => {
+        const valor = localStorage.getItem(c);
+        if (valor !== null) sessionStorage.setItem(c, valor);
+      });
+      sessionStorage.setItem(ABA_INICIADA, "1");
+    }
+  } catch {}
+
+  window.AutoShineSessao = {
+    /** Lê o login desta aba. */
+    get(chave) {
+      try { return sessionStorage.getItem(chave); } catch { return null; }
+    },
+    /** Login feito nesta aba: vale para ela e para as próximas abas abertas. */
+    set(chave, valor) {
+      try {
+        sessionStorage.setItem(chave, valor);
+        localStorage.setItem(chave, valor);
+        if (PAPEL_DA_CHAVE[chave]) localStorage.setItem(ULTIMO_PAPEL, PAPEL_DA_CHAVE[chave]);
+      } catch {}
+    },
+    /** Esta aba deixa de usar o perfil (ex.: entrou com outro); as outras abas não mudam. */
+    sairDaAba(chave) {
+      try { sessionStorage.removeItem(chave); } catch {}
+    },
+    /** Logout: encerra o perfil nesta aba e não o leva para abas novas. */
+    encerrar(chave) {
+      try {
+        sessionStorage.removeItem(chave);
+        localStorage.removeItem(chave);
+        if (localStorage.getItem(ULTIMO_PAPEL) === PAPEL_DA_CHAVE[chave]) localStorage.removeItem(ULTIMO_PAPEL);
+      } catch {}
+    },
+  };
+})();
+
 /* Menu de conta do colega, integrado à navegação atual de cliente e parceiro. */
 (function () {
   window.createUserProfileMenu = function (user, onLogout) {
@@ -71,10 +132,10 @@
     let partner = null;
     let adminToken = null;
     try {
-      user = JSON.parse(localStorage.getItem("autoshine:current-user") || "null");
-      token = localStorage.getItem("autoshine:token");
-      const partnerToken = localStorage.getItem("autoshine:dono-token");
-      const savedAdminToken = localStorage.getItem("autoshine:admin-token");
+      user = JSON.parse(window.AutoShineSessao.get("autoshine:current-user") || "null");
+      token = window.AutoShineSessao.get("autoshine:token");
+      const partnerToken = window.AutoShineSessao.get("autoshine:dono-token");
+      const savedAdminToken = window.AutoShineSessao.get("autoshine:admin-token");
       if (partnerToken) {
         try {
           const payload = JSON.parse(atob(partnerToken.split(".")[1]));
@@ -111,8 +172,8 @@
     if (access) access.hidden = Boolean(client || partner || adminToken);
     if (client) {
       const menu = window.createUserProfileMenu(user, () => {
-        localStorage.removeItem("autoshine:current-user");
-        localStorage.removeItem("autoshine:token");
+        window.AutoShineSessao.encerrar("autoshine:current-user");
+        window.AutoShineSessao.encerrar("autoshine:token");
         location.href = "/auth/logout";
       });
       if (access) access.insertAdjacentElement("afterend", menu);

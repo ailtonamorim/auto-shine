@@ -3,22 +3,14 @@ const prisma = require("../config/database");
 const { jwtSecret } = require("../utils/tokens");
 const { duracaoSessaoMs } = require("../config/env");
 
-const authCookieName = "autoshine_auth";
+// Um cookie por perfil: o login de parceiro ou admin não substitui o do cliente
+// aberto em outra aba do mesmo navegador (e vice-versa).
+const COOKIE_POR_PAPEL = { client: "autoshine_cliente", partner: "autoshine_parceiro", admin: "autoshine_admin" };
+// Cookie único das versões anteriores: ainda vale para o papel do token que ele traz.
+const cookieLegado = "autoshine_auth";
+const authCookieName = COOKIE_POR_PAPEL.client;
 const protectedClientPages = new Set(["agendamento.html", "favoritos.html", "meus-agendamentos.html", "perfil-usuario.html"]);
 const protectedPartnerPages = new Set(["perfil-dono.html"]);
-const clientPortalPages = new Set([
-  "index.html",
-  "mapa.html",
-  "perfil.html",
-  "servicos.html",
-  "avaliacoes.html",
-  "cadastro.html",
-  "login.html",
-  "agendamento.html",
-  "favoritos.html",
-  "meus-agendamentos.html",
-  "perfil-usuario.html",
-]);
 
 // Papel do token (Diego): tokens novos trazem "role"; tokens antigos são reconhecidos pelos campos.
 function papelDoToken(payload) {
@@ -33,77 +25,59 @@ function papelDoToken(payload) {
   return null;
 }
 
+function opcoesCookie() {
+  return { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" };
+}
+
 function setAuthCookie(res, token) {
-  const maxAge = duracaoSessaoMs();
-  res.cookie(authCookieName, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    maxAge,
-    path: "/",
+  const papel = papelDoToken(jwt.decode(token));
+  if (!COOKIE_POR_PAPEL[papel]) return;
+  res.cookie(COOKIE_POR_PAPEL[papel], token, { ...opcoesCookie(), maxAge: duracaoSessaoMs() });
+}
+
+/** Logout: encerra só o perfil informado; sem perfil, encerra todos (comportamento antigo). */
+function clearAuthCookie(res, papel) {
+  const { httpOnly, sameSite, path } = opcoesCookie();
+  const papeis = COOKIE_POR_PAPEL[papel] ? [papel] : Object.keys(COOKIE_POR_PAPEL);
+  papeis.forEach((p) => res.clearCookie(COOKIE_POR_PAPEL[p], { httpOnly, sameSite, path }));
+  res.clearCookie(cookieLegado, { httpOnly, sameSite, path });
+}
+
+function lerCookies(req) {
+  const cookies = {};
+  String(req.headers.cookie || "").split(";").forEach((parte) => {
+    const i = parte.indexOf("=");
+    if (i > 0) cookies[parte.slice(0, i).trim()] = parte.slice(i + 1).trim();
   });
+  return cookies;
 }
 
-function clearAuthCookie(res) {
-  res.clearCookie(authCookieName, { httpOnly: true, sameSite: "lax", path: "/" });
+function papelDoCookie(valor) {
+  if (!valor) return null;
+  try { return papelDoToken(jwt.verify(decodeURIComponent(valor), jwtSecret)); } catch { return null; }
 }
 
-// O cookie só decide redirecionamentos de páginas. As APIs continuam exigindo o token
+// O cookie só decide o acesso às páginas. As APIs continuam exigindo o token
 // no cabeçalho e conferindo versão do login, e-mail confirmado e bloqueio (contaAtual).
-function obterPapelDaPagina(req) {
-  const cookies = String(req.headers.cookie || "").split(";");
-  const authCookie = cookies.map((cookie) => cookie.trim()).find((cookie) => cookie.startsWith(`${authCookieName}=`));
-  if (!authCookie) return null;
-  try {
-    return papelDoToken(jwt.verify(decodeURIComponent(authCookie.slice(authCookieName.length + 1)), jwtSecret));
-  } catch {
-    return null;
-  }
+function temSessaoDoPapel(req, papel) {
+  const cookies = lerCookies(req);
+  return papelDoCookie(cookies[COOKIE_POR_PAPEL[papel]]) === papel || papelDoCookie(cookies[cookieLegado]) === papel;
 }
 
-function inicioDoPapel(role) {
-  if (role === "admin") return "/admin.html";
-  if (role === "partner") return "/cadastro-dono.html";
-  return "/index.html";
-}
-
+// Cada página confere só o cookie do perfil que ela exige. Uma página de cliente
+// nunca manda para o painel do parceiro (nem o contrário), mesmo com os dois logados.
 function autorizarPagina(page) {
   return (req, res, next) => {
-    const role = obterPapelDaPagina(req);
-    if (page === "admin.html") {
-      if (role && role !== "admin") return res.redirect(inicioDoPapel(role));
-      return next();
-    }
-
-    if (page === "cadastro-dono.html") {
-      if (role && role !== "partner") return res.redirect(inicioDoPapel(role));
-      return next();
-    }
-
-    // O retorno do login com Google chega já com o cookie de sessão e precisa
-    // abrir cadastro.html para o navegador guardar o token; sem esta exceção o
-    // cliente é mandado ao início sem login salvo e fica preso fora da conta.
-    const retornoGoogle = page === "cadastro.html" && req.query.auth === "success" && req.query.provider === "google";
-    if ((page === "cadastro.html" || page === "login.html") && role && !retornoGoogle) {
-      return res.redirect(inicioDoPapel(role));
-    }
-
-    if (clientPortalPages.has(page) && (role === "partner" || role === "admin")) {
-      return res.redirect(inicioDoPapel(role));
-    }
-
     if (protectedClientPages.has(page)) {
-      if (role === "client") return next();
-      if (role) return res.redirect(inicioDoPapel(role));
+      if (temSessaoDoPapel(req, "client")) return next();
       return res.redirect(`/cadastro.html?mode=login&next=${encodeURIComponent(`/${page}`)}`);
     }
-
     if (protectedPartnerPages.has(page)) {
-      if (role === "partner") return next();
-      if (role) return res.redirect(inicioDoPapel(role));
+      if (temSessaoDoPapel(req, "partner")) return next();
       return res.redirect(`/cadastro.html?perfil=empresa&mode=login&next=${encodeURIComponent(`/${page}`)}`);
     }
-
+    // Páginas públicas, de login e os painéis com tela de login própria (admin e
+    // cadastro-dono) abrem sempre; os dados de cada painel exigem o token do papel.
     return next();
   };
 }

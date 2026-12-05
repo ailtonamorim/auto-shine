@@ -32,36 +32,41 @@ function saveUsersToStorage(users) {
   localStorage.setItem(usersStorageKey, JSON.stringify(users));
 }
 
+// Cada aba tem a própria sessão (ver AutoShineSessao em menu-perfil.js): o login
+// de parceiro ou admin em outra aba não troca a conta usada nesta.
+const sessaoAba = window.AutoShineSessao;
+
 function getCurrentUser() {
-  const raw = localStorage.getItem(currentUserStorageKey);
+  const raw = sessaoAba.get(currentUserStorageKey);
   if (!raw) return null;
   try { return JSON.parse(raw); } catch { return null; }
 }
 
-async function logoutFromServer() {
-  const response = await fetch("/api/auth/logout", { method: "POST" });
+/** Encerra no servidor só o cookie do perfil informado ("client", "partner" ou "admin"). */
+async function logoutFromServer(papel) {
+  const response = await fetch(`/api/auth/logout?papel=${encodeURIComponent(papel)}`, { method: "POST" });
   if (!response.ok) throw new Error("Não foi possível encerrar a sessão no servidor.");
 }
 
 function setCurrentUser(user, token) {
-  // Uma autenticação explícita escolhe qual conta está em uso neste navegador.
-  localStorage.removeItem(donoTokenKey);
-  localStorage.removeItem(adminTokenKey);
-  localStorage.setItem(currentUserStorageKey, JSON.stringify({ ...user, role: "client" }));
-  if (token) localStorage.setItem(authTokenStorageKey, token);
-  else localStorage.removeItem(authTokenStorageKey);
+  // Entrar como cliente define a conta desta aba; as outras abas continuam como estão.
+  sessaoAba.sairDaAba(donoTokenKey);
+  sessaoAba.sairDaAba(adminTokenKey);
+  sessaoAba.set(currentUserStorageKey, JSON.stringify({ ...user, role: "client" }));
+  if (token) sessaoAba.set(authTokenStorageKey, token);
+  else sessaoAba.encerrar(authTokenStorageKey);
   updateNavAuthState();
   updatePartnerNavState();
 }
 
 function clearCurrentUser() {
-  localStorage.removeItem(currentUserStorageKey);
-  localStorage.removeItem(authTokenStorageKey);
+  sessaoAba.encerrar(currentUserStorageKey);
+  sessaoAba.encerrar(authTokenStorageKey);
   updateNavAuthState();
 }
 
 function getAuthToken() {
-  return localStorage.getItem(authTokenStorageKey);
+  return sessaoAba.get(authTokenStorageKey);
 }
 
 function getClientFromToken() {
@@ -79,23 +84,21 @@ function getClientFromToken() {
 
 // ── Dono (parceiro) ─────────────────────────────────────────────────────────
 function getDonoToken() {
-  return localStorage.getItem(donoTokenKey);
+  return sessaoAba.get(donoTokenKey);
 }
 
 function setDonoToken(token) {
-  localStorage.removeItem(currentUserStorageKey);
-  localStorage.removeItem(authTokenStorageKey);
-  localStorage.removeItem(adminTokenKey);
-  localStorage.setItem(donoTokenKey, token);
+  // Entrar como parceiro define a conta desta aba; a aba do cliente não é afetada.
+  sessaoAba.sairDaAba(currentUserStorageKey);
+  sessaoAba.sairDaAba(authTokenStorageKey);
+  sessaoAba.sairDaAba(adminTokenKey);
+  sessaoAba.set(donoTokenKey, token);
   updateNavAuthState();
   updatePartnerNavState();
 }
 
 function clearDonoToken() {
-  // Também descarta sessões de cliente remanescentes de versões anteriores.
-  localStorage.removeItem(currentUserStorageKey);
-  localStorage.removeItem(authTokenStorageKey);
-  localStorage.removeItem(donoTokenKey);
+  sessaoAba.encerrar(donoTokenKey);
   updateNavAuthState();
   updatePartnerNavState();
 }
@@ -3402,7 +3405,7 @@ async function initPartnerPage() {
   // Logout do dono
   ownerLogoutButton.addEventListener("click", async () => {
     try {
-      await logoutFromServer();
+      await logoutFromServer("partner");
     } catch (error) {
       notify(error.message || "Não foi possível encerrar a sessão.");
       return;
@@ -6031,7 +6034,7 @@ function initHamburgerMenu() {
 
 // ── Painel Admin ─────────────────────────────────────────────────────────────
 function getAdminToken() {
-  const token = localStorage.getItem(adminTokenKey);
+  const token = sessaoAba.get(adminTokenKey);
   if (!token) return null;
   try {
     const payload = JSON.parse(atob(token.split(".")[1]));
@@ -6041,15 +6044,15 @@ function getAdminToken() {
   }
 }
 function setAdminToken(t) {
-  localStorage.removeItem(currentUserStorageKey);
-  localStorage.removeItem(authTokenStorageKey);
-  localStorage.removeItem(donoTokenKey);
-  localStorage.setItem(adminTokenKey, t);
+  sessaoAba.sairDaAba(currentUserStorageKey);
+  sessaoAba.sairDaAba(authTokenStorageKey);
+  sessaoAba.sairDaAba(donoTokenKey);
+  sessaoAba.set(adminTokenKey, t);
   updateNavAuthState();
   updatePartnerNavState();
 }
 function clearAdminToken() {
-  localStorage.removeItem(adminTokenKey);
+  sessaoAba.encerrar(adminTokenKey);
   updateNavAuthState();
   updatePartnerNavState();
 }
@@ -7654,7 +7657,7 @@ async function initAdminPage() {
 
   logoutBtn?.addEventListener("click", async () => {
     try {
-      await logoutFromServer();
+      await logoutFromServer("admin");
     } catch (error) {
       notify(error.message || "Não foi possível encerrar a sessão.");
       return;

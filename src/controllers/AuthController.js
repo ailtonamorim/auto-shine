@@ -36,16 +36,18 @@ class AuthController extends BaseController {
       });
     };
 
+    // Sair pelo menu do cliente encerra só a conta de cliente; parceiro e admin logados
+    // em outras abas continuam.
     this.sair = (req, res, next) => {
-      this.cookies.clearAuthCookie(res);
+      this.cookies.clearAuthCookie(res, "client");
       req.logout((err) => {
         if (err) return next(err);
         req.session.destroy(() => res.redirect("/index.html"));
       });
     };
 
-    this.sairApi = (_req, res) => {
-      this.cookies.clearAuthCookie(res);
+    this.sairApi = (req, res) => {
+      this.cookies.clearAuthCookie(res, String(req.query.papel || ""));
       res.status(204).end();
     };
 
