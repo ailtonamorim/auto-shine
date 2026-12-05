@@ -128,14 +128,65 @@ async function consultarModeracaoImagemExterna(upload) {
   }
 }
 
+// Sightengine (https://sightengine.com): plano gratuito com 2.000 operações/mês.
+// Cada imagem custa 2 operações (nudez + violência/armas/gore).
+const sightengineUser = process.env.SIGHTENGINE_API_USER || "";
+const sightengineSecret = process.env.SIGHTENGINE_API_SECRET || "";
+const SIGHTENGINE_URL = "https://api.sightengine.com/1.0/check.json";
+const SIGHTENGINE_MODELOS = "nudity-2.1,weapon,gore-2.0";
+
+function maiorNota(...valores) {
+  return Math.max(0, ...valores.map(Number).filter(Number.isFinite));
+}
+
+// Converte a resposta do Sightengine para o formato comum (categoria -> nota de 0 a 1).
+function interpretarRespostaSightengine(dados = {}) {
+  if (dados.status !== "success") {
+    const erro = dados.error || {};
+    throw new Error(`sightengine falhou (${erro.type || "desconhecido"} ${erro.code ?? ""})`.trim());
+  }
+  const nudez = dados.nudity || {};
+  const armas = dados.weapon?.classes || {};
+  const gore = dados.gore || {};
+  return normalizarResultadoModeracao({
+    category_scores: {
+      sexual: maiorNota(nudez.sexual_activity, nudez.sexual_display, nudez.erotica, nudez.suggestive_classes?.sextoy),
+      weapon: maiorNota(armas.firearm, armas.knife),
+      gore: maiorNota(gore.prob),
+    },
+  }, "sightengine");
+}
+
+async function consultarSightengine(upload) {
+  const formulario = new FormData();
+  formulario.append("media", new Blob([upload.buffer], { type: upload.mimeType }), normalizarNomeArquivoExterno(`imagem.${upload.extensao}`));
+  formulario.append("models", SIGHTENGINE_MODELOS);
+  formulario.append("api_user", sightengineUser);
+  formulario.append("api_secret", sightengineSecret);
+  const resposta = await fetch(SIGHTENGINE_URL, {
+    method: "POST", body: formulario,
+    signal: AbortSignal.timeout(Number.isFinite(imageModerationTimeoutMs) ? imageModerationTimeoutMs : 8000),
+  });
+  const dados = await resposta.json().catch(() => ({}));
+  if (!resposta.ok && dados.status !== "failure") throw new Error(`sightengine respondeu ${resposta.status}`);
+  return interpretarRespostaSightengine(dados);
+}
+
+function provedorModeracao() {
+  if (sightengineUser && sightengineSecret) return { nome: "sightengine", consultar: consultarSightengine };
+  if (imageModerationApiUrl) return { nome: "externa", consultar: consultarModeracaoImagemExterna };
+  return null;
+}
+
 async function moderarImagemUpload(upload) {
   if (!imageModerationEnabled) return { aprovada: true, bloqueada: false, origem: "desativada", score: 0, categorias: [], motivos: [], mensagem: "Moderacao de imagem desativada por configuracao." };
-  if (!imageModerationApiUrl) {
+  const provedor = provedorModeracao();
+  if (!provedor) {
     if (imageModerationRequired) throw criarErroHttp("Moderacao de imagem indisponivel. Tente novamente mais tarde.", 503);
     return { aprovada: true, bloqueada: false, origem: "local", score: 0, categorias: [], motivos: ["Validacao local de formato aprovada."], mensagem: "Imagem aprovada pela validacao local." };
   }
   try {
-    return await consultarModeracaoImagemExterna(upload);
+    return await provedor.consultar(upload);
   } catch (err) {
     console.warn(`Aviso: moderacao de imagem indisponivel: ${err.message}`);
     if (imageModerationRequired) throw criarErroHttp("Nao foi possivel moderar a imagem agora. Tente novamente mais tarde.", 503);
@@ -168,4 +219,4 @@ async function salvarImagemUpload({ imagem, nomeArquivo = "imagem", escopo = "ge
   return { url: `assets/uploads/${nomeFinal}`, moderacao };
 }
 
-module.exports = { normalizarNomeArquivoExterno, prepararImagemUpload, moderarImagemUpload, exigirImagemPermitida, salvarImagemUpload };
+module.exports = { normalizarNomeArquivoExterno, prepararImagemUpload, moderarImagemUpload, exigirImagemPermitida, salvarImagemUpload, interpretarRespostaSightengine };

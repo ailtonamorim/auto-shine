@@ -23,7 +23,12 @@ services:
       - key: GEOCODING_USER_AGENT
         value: AutoShine Marketplace/1.0
       - key: IMAGE_MODERATION_ENABLED
-        value: false
+        value: true
+      # Moderação de imagens pelo Sightengine (plano gratuito). Chaves só no painel do Render.
+      - key: SIGHTENGINE_API_USER
+        sync: false
+      - key: SIGHTENGINE_API_SECRET
+        sync: false
 
 databases:
   - name: autoshine-db
