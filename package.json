@@ -24,7 +24,10 @@
     "test:expiracao": "node --test tests/expiracao-agendamentos.test.js",
     "test:regras": "node --test tests/cancelamento-status.test.js",
     "test:notificacoes": "node --test tests/notificacoes.test.js",
-    "test:notificacoes:postgres": "node --test tests/notificacoes-postgres.test.js"
+    "test:notificacoes:postgres": "node --test tests/notificacoes-postgres.test.js",
+    "test:sessao": "node --test tests/sessao-por-perfil.test.js",
+    "test:reinicio": "node --test tests/reinicio-servidor.test.js",
+    "test:moderacao": "node --test tests/moderacao-imagem.test.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"

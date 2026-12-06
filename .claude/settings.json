@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./graphify-out/graph.*)",
+      "Read(./node_modules/**)",
+      "Read(./app/node_modules/**)",
+      "Read(./package-lock.json)",
+      "Read(./app/package-lock.json)",
+      "Read(./prisma/migrations/**)"
+    ]
+  }
+}
