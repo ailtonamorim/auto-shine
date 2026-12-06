@@ -7,3 +7,6 @@ prisma/data/
 public/assets/uploads/*
 !public/assets/uploads/.gitkeep
 uploads/
+
+# Grafo do projeto gerado pelo graphify (local, não versionar)
+graphify-out/
