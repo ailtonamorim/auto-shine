@@ -1,6 +1,6 @@
 const jwt = require("jsonwebtoken");
 const prisma = require("../config/database");
-const { jwtSecret } = require("../utils/tokens");
+const { jwtSecret, daInicializacaoAtual } = require("../utils/tokens");
 const { duracaoSessaoMs } = require("../config/env");
 
 // Um cookie por perfil: o login de parceiro ou admin não substitui o do cliente
@@ -54,7 +54,10 @@ function lerCookies(req) {
 
 function papelDoCookie(valor) {
   if (!valor) return null;
-  try { return papelDoToken(jwt.verify(decodeURIComponent(valor), jwtSecret)); } catch { return null; }
+  try {
+    const payload = jwt.verify(decodeURIComponent(valor), jwtSecret);
+    return daInicializacaoAtual(payload) ? papelDoToken(payload) : null;
+  } catch { return null; }
 }
 
 // O cookie só decide o acesso às páginas. As APIs continuam exigindo o token
@@ -85,7 +88,11 @@ function autorizarPagina(page) {
 function lerToken(req) {
   const auth = req.headers.authorization;
   if (typeof auth !== "string" || !auth.startsWith("Bearer ")) return null;
-  try { return jwt.verify(auth.slice(7), jwtSecret); } catch { return null; }
+  try {
+    const payload = jwt.verify(auth.slice(7), jwtSecret);
+    // Token de antes do último reinício do servidor: a sessão acabou.
+    return daInicializacaoAtual(payload) ? payload : null;
+  } catch { return null; }
 }
 
 // Bloqueio e suspensão feitos pelo admin (vindos do projeto dos colegas).

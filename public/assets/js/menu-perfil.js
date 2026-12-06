@@ -16,6 +16,37 @@
   const ABA_INICIADA = "autoshine:aba-iniciada";
   const ULTIMO_PAPEL = "autoshine:ultimo-papel";
 
+  // Quando o servidor reinicia, todo login anterior perde a validade. O servidor
+  // marca a página com o id da inicialização (cookie autoshine_inicio); um token
+  // salvo com outro id é apagado aqui, antes de qualquer tela mostrar a conta.
+  const TOKEN_DO_PAPEL = { client: "autoshine:token", partner: "autoshine:dono-token", admin: "autoshine:admin-token" };
+  function inicializacaoDoToken(token) {
+    try {
+      const parte = String(token).replace(/^"|"$/g, "").split(".")[1];
+      const json = atob(parte.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(parte.length / 4) * 4, "="));
+      return JSON.parse(json).boot || null;
+    } catch {
+      return null;
+    }
+  }
+  try {
+    const cookie = document.cookie.split("; ").find((c) => c.startsWith("autoshine_inicio="));
+    const inicioAtual = cookie ? decodeURIComponent(cookie.split("=")[1]) : null;
+    if (inicioAtual) {
+      [localStorage, sessionStorage].forEach((armazem) => {
+        Object.entries(CHAVES_POR_PAPEL).forEach(([papel, chaves]) => {
+          const token = armazem.getItem(TOKEN_DO_PAPEL[papel]);
+          const valido = token && inicializacaoDoToken(token) === inicioAtual;
+          const temDados = chaves.some((c) => armazem.getItem(c) !== null);
+          if (temDados && !valido) {
+            chaves.forEach((c) => armazem.removeItem(c));
+            if (armazem === localStorage && localStorage.getItem(ULTIMO_PAPEL) === papel) localStorage.removeItem(ULTIMO_PAPEL);
+          }
+        });
+      });
+    }
+  } catch {}
+
   try {
     if (!sessionStorage.getItem(ABA_INICIADA)) {
       const salvo = localStorage.getItem(ULTIMO_PAPEL);

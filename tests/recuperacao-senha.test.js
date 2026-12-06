@@ -218,7 +218,8 @@ test('falha de email antigo não apaga um link emitido depois', async () => {
   assert.equal(state.usuario.resetToken, 'newer-link-hash');
 });
 test('JWT legado funciona na versão zero e é revogado após troca de senha', async () => {
-  const legacy = jwt.sign({ id:1 }, process.env.JWT_SECRET);
+  // Sem authVersion (anterior à migration), mas emitido nesta inicialização do servidor.
+  const legacy = jwt.sign({ id:1, boot: tokens.idInicializacao }, process.env.JWT_SECRET);
   assert.equal((await request('/user', { bearer: legacy })).status, 200);
   await confirm();
   assert.equal((await request('/user', { bearer: legacy })).status, 401);
