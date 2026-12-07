@@ -6532,10 +6532,10 @@ function iniciarBuscaAdmin() {
     if (!tabela && !rankings.length) return;
     const nomeSecao = secao.dataset.adminSection;
 
-    // Campos: colunas da tabela (menos "Ações") ou os rankings do dashboard.
+    // Campos: colunas da tabela (inclui "Ações": busca pelo botão disponível) ou os rankings do dashboard.
     const campos = tabela
       ? [...tabela.querySelectorAll("thead th")].map((th, indice) => ({ rotulo: th.textContent.trim(), indice }))
-          .filter((c) => c.rotulo && !/^a[cç][oõ]es$/i.test(c.rotulo))
+          .filter((c) => c.rotulo)
       : rankings.map((lista, indice) => ({ rotulo: lista.previousElementSibling?.textContent.trim() || `Lista ${indice + 1}`, indice }));
 
     const barra = document.createElement("div");
@@ -6549,6 +6549,8 @@ function iniciarBuscaAdmin() {
     const seletor = barra.querySelector("select");
     const caixa = barra.querySelector("input");
     const contador = barra.querySelector(".admin-search-count");
+    const ehAcoes = (indice) => /^a[cç][oõ]es$/i.test(campos.find((c) => c.indice === indice)?.rotulo || "");
+    const dicaPadrao = caixa.placeholder;
     (tabela ? tabela.closest(".admin-table-wrap") || tabela : rankings[0].closest("section, article") || rankings[0]).before(barra);
 
     function aplicar() {
@@ -6559,8 +6561,15 @@ function iniciarBuscaAdmin() {
         tabela.querySelectorAll("tbody tr").forEach((linha) => {
           if (linha.cells.length < 2) return; // linha de "carregando" ou "vazio"
           total++;
-          const texto = campo === null ? linha.textContent : linha.cells[campo]?.textContent || "";
-          const mostra = !termo || textoBusca(texto).includes(termo);
+          let mostra;
+          if (campo !== null && ehAcoes(campo)) {
+            // "bloquear" acha "Bloquear", mas não "Desbloquear": compara o início do nome de cada botão.
+            const botoes = [...(linha.cells[campo]?.querySelectorAll("button, a") || [])].map((b) => textoBusca(b.textContent).trim());
+            mostra = !termo || botoes.some((nome) => nome.startsWith(termo));
+          } else {
+            const texto = campo === null ? linha.textContent : linha.cells[campo]?.textContent || "";
+            mostra = !termo || textoBusca(texto).includes(termo);
+          }
           linha.hidden = !mostra;
           if (mostra) visiveis++;
         });
@@ -6577,7 +6586,10 @@ function iniciarBuscaAdmin() {
       }
       contador.textContent = termo || campo !== null ? `${visiveis} de ${total} resultado(s)` : "";
     }
-    seletor.addEventListener("change", aplicar);
+    seletor.addEventListener("change", () => {
+      caixa.placeholder = seletor.value !== "" && ehAcoes(Number(seletor.value)) ? "Ex.: Aprovar, Bloquear, Desbloquear" : dicaPadrao;
+      aplicar();
+    });
     caixa.addEventListener("input", aplicar);
     // A lista é redesenhada a cada atualização: reaplica o filtro.
     (tabela ? [tabela.tBodies[0]].filter(Boolean) : rankings).forEach((alvo) => new MutationObserver(aplicar).observe(alvo, { childList: true }));
