@@ -12,8 +12,9 @@ class ClienteAuthService {
    * @param {object} deps.verificacao módulo utils/verificacao-email
    * @param {Function} deps.gerarToken gera o JWT do cliente
    */
-  constructor({ usuarios, verificacao, gerarToken }) {
+  constructor({ usuarios, donos, verificacao, gerarToken }) {
     this.usuarios = usuarios;
+    this.donos = donos;
     this.verificacao = verificacao;
     this.gerarToken = gerarToken;
   }
@@ -31,6 +32,10 @@ class ClienteAuthService {
     this.verificacao.exigirEnvioEmail();
     const existente = await this.usuarios.buscarPorEmailOuCpf(emailNorm, cpfNorm);
     if (existente) throw new HttpError(409, "Já existe um cadastro com este e-mail ou CPF. Entre ou solicite a confirmação do e-mail.");
+    // Um e-mail pertence a um só perfil: não cria cliente com o e-mail de uma empresa.
+    if (this.donos && await this.donos.buscarPorEmail(emailNorm)) {
+      throw new HttpError(409, "Este e-mail já está cadastrado como conta de empresa. Use outro e-mail para a conta de cliente.");
+    }
     const senhaHash = await bcrypt.hash(senha, 10);
     return this.usuarios.criar({ nome: String(nome).trim(), email: emailNorm, cpf: cpfNorm, telefone: telefoneNorm, senha: senhaHash });
   }

@@ -20,6 +20,9 @@ function criarApp() {
   });
 
   app.disable("x-powered-by");
+  // No Render o app fica atrás de um proxy HTTPS. Sem isso o Express acha que a conexão
+  // é HTTP e não grava o cookie "secure" da sessão (que guarda o fluxo do login Google).
+  app.set("trust proxy", 1);
   app.use(aplicarHeadersSeguranca);
   app.use(session({
     secret: process.env.SESSION_SECRET,

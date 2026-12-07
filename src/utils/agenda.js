@@ -62,8 +62,10 @@ function configuracaoAgenda(input = {}, atual = {}) {
   if (minutoDia(agendaFechamento) === null) throw erro(400, 'Informe o encerramento no formato HH:MM.');
   const agendaBloqueios = normalizarBloqueios(input.agendaBloqueios ?? atual.agendaBloqueios ?? []);
   const horarios = obterAgendaHorarios({ agendaHorarios: input.agendaHorarios ?? atual.agendaHorarios });
-  if (!horarios.length || horarios.some(h => minutoDia(h) >= minutoDia(agendaFechamento))) {
-    throw erro(400, 'Todos os horários de início devem ser anteriores ao encerramento.');
+  if (!horarios.length) throw erro(400, 'Selecione pelo menos um horário de início.');
+  const depois = horarios.filter(h => minutoDia(h) >= minutoDia(agendaFechamento));
+  if (depois.length) {
+    throw erro(400, `Todos os horários de início devem ser anteriores ao encerramento (${agendaFechamento}). Ajuste: ${depois.join(', ')}.`);
   }
   return { capacidadeSimultanea, agendaFechamento, agendaBloqueios };
 }

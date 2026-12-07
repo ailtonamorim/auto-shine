@@ -13,6 +13,9 @@ class AuthController extends BaseController {
     this.iniciarGoogle = (req, res, next) => {
       req.session.returnTo = this.google.retornoSeguro(req.query.next);
       req.session.parceiro = req.query.parceiro === "1";
+      // Parceiro: "cadastro" cria a conta (com o CNPJ informado antes); "login" só entra.
+      req.session.modoGoogle = req.query.modo === "cadastro" ? "cadastro" : "login";
+      req.session.cnpjGoogle = String(req.query.cnpj || "").replace(/\D/g, "").slice(0, 14) || null;
       if (!this.google.configurado) return res.redirect(this.google.destinoNaoConfigurado(req.session.parceiro));
       this.passport.authenticate("google", { scope: ["profile", "email"] })(req, res, next);
     };
@@ -21,12 +24,16 @@ class AuthController extends BaseController {
       const returnTo = this.google.retornoSeguro(req.session.returnTo);
       const parceiro = Boolean(req.session.parceiro);
       delete req.session.returnTo;
+      const modo = req.session.modoGoogle;
+      const cnpj = req.session.cnpjGoogle;
       delete req.session.parceiro;
+      delete req.session.modoGoogle;
+      delete req.session.cnpjGoogle;
       if (!this.google.configurado) return res.redirect(this.google.destinoNaoConfigurado(parceiro));
 
       this.passport.authenticate("google", { failureRedirect: this.google.destinoFalha(parceiro) })(req, res, async () => {
         try {
-          const { token, destino } = await this.google.concluir(req.user || {}, { parceiro, returnTo });
+          const { token, destino } = await this.google.concluir(req.user || {}, { parceiro, returnTo, modo, cnpj });
           if (token) this.cookies.setAuthCookie(res, token);
           res.redirect(destino);
         } catch (err) {

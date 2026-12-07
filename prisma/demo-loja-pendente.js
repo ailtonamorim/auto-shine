@@ -21,7 +21,7 @@ const LOJA = {
   agendaDias: "1,2,3,4,5,6",
   agendaHorarios: "08:00,09:00,10:00,11:00,13:00,14:00,15:00,16:00",
   agendaFechamento: "18:00",
-  capacidadeSimultanea: 2,
+  capacidadeSimultanea: 1,
   bloqueado: false,
 };
 
@@ -52,7 +52,7 @@ async function garantirLojaPendente(prisma, { voltarParaPendente = false } = {})
     return { loja, criada: true };
   }
   if (voltarParaPendente && loja.statusAprovacao !== "pendente") {
-    loja = await prisma.loja.update({ where: { id: loja.id }, data: { statusAprovacao: "pendente", bloqueado: false } });
+    loja = await prisma.loja.update({ where: { id: loja.id }, data: { statusAprovacao: "pendente", bloqueado: false, capacidadeSimultanea: LOJA.capacidadeSimultanea } });
   }
   return { loja, criada: false };
 }

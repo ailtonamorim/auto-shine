@@ -7,7 +7,8 @@ const { normalizarCpf, normalizarCnpj, cpfTemDigitoValido, cnpjTemDigitoValido, 
  * então podem ser trocadas sem mudar esta classe.
  */
 class ValidacaoService {
-  constructor({ consultarCpf, consultarCnpj, geocodificar, geocodificarReverso }) {
+  constructor({ consultarCpf, consultarCnpj, geocodificar, geocodificarReverso, consultarCep }) {
+    this.consultarCep = consultarCep;
     this.consultarCpf = consultarCpf;
     this.consultarCnpj = consultarCnpj;
     this.geocodificar = geocodificar;
@@ -36,6 +37,21 @@ class ValidacaoService {
       console.warn(`Aviso: não foi possível validar CNPJ na BrasilAPI: ${err.message}`);
     }
     return { valido: true, origem: "local", mensagem: "CNPJ com dígitos válidos. Consulta oficial indisponível agora." };
+  }
+
+  /** CEP: 8 dígitos e endereço oficial (rua, bairro, cidade e UF). */
+  async validarCep(valor) {
+    const cep = String(valor || "").replace(/\D/g, "");
+    if (cep.length !== 8) throw new HttpError(400, "O CEP deve ter 8 números.");
+    let endereco;
+    try {
+      endereco = await this.consultarCep(cep);
+    } catch (err) {
+      console.warn(`Aviso: não foi possível consultar o CEP: ${err.message}`);
+      throw new HttpError(503, "Não foi possível consultar o CEP agora. Tente novamente.");
+    }
+    if (!endereco) throw new HttpError(404, "CEP não encontrado.");
+    return { valido: true, endereco };
   }
 
   async buscarEndereco(texto) {

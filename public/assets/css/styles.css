@@ -3865,6 +3865,16 @@ select.is-valid {
   white-space: nowrap;
 }
 
+/* Numa tabela, a célula de ações continua célula: com display:flex ela não acompanhava
+   a altura da linha e a borda inferior ficava desalinhada das outras colunas. */
+td.admin-actions {
+  display: table-cell;
+  vertical-align: middle;
+}
+td.admin-actions > .admin-action-btn { display: inline-flex; vertical-align: middle; }
+td.admin-actions > .admin-action-btn + .admin-action-btn { margin-left: 6px; }
+.admin-table td { vertical-align: middle; }
+
 .admin-action-btn {
   flex: 0 0 auto;
   min-height: 36px;

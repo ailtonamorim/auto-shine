@@ -174,13 +174,32 @@ test('recuperação revalida o e-mail na gravação: não sobrescreve troca conc
 for(const tipo of ['usuario','dono']) {
  test(`Google ${tipo}: exige e-mail confirmado pelo provedor`,async()=>{
   await assert.rejects(obterContaGoogle({id:'google1',email:'g@example.test',emailVerified:false},tipo));assert.equal(rows[tipo].length,0);
-  const c=await obterContaGoogle({id:'google1',email:'g@example.test',emailVerified:true},tipo);assert.ok(c.emailVerificadoEm);assert.equal(c.email,'g@example.test');
+  const c=await obterContaGoogle({id:'google1',email:'g@example.test',emailVerified:true},tipo,{cnpj:'11444777000161'});assert.ok(c.emailVerificadoEm);assert.equal(c.email,'g@example.test');
  });
  test(`Google ${tipo}: não mantém senha de cadastro pendente ao vincular identidade`,async()=>{
   await register(tipo);const c=await obterContaGoogle({id:'google1',email:'pessoa@example.test',emailVerified:true},tipo);
   assert.equal(rows[tipo].length,1);assert.equal(c.senha,null);assert.equal(c.googleId,'google1');assert.equal(c.emailVerificacaoToken,null);assert.equal(c.authVersion,1);
  });
 }
+test('Google parceiro: "Entrar" sem conta não cria; cadastro exige CNPJ válido',async()=>{
+ const g={id:'google2',email:'empresa@example.test',emailVerified:true};
+ await assert.rejects(obterContaGoogle(g,'dono',{criar:false}),e=>e.codigoGoogle==='SEM_CONTA');
+ await assert.rejects(obterContaGoogle(g,'dono',{criar:true}),e=>e.codigoGoogle==='CNPJ_INVALIDO');
+ await assert.rejects(obterContaGoogle(g,'dono',{criar:true,cnpj:'11444777000160'}),e=>e.codigoGoogle==='CNPJ_INVALIDO');
+ assert.equal(rows.dono.length,0);
+ const c=await obterContaGoogle(g,'dono',{criar:true,cnpj:'11.444.777/0001-61'});assert.equal(c.cnpj,'11444777000161');
+ assert.equal((await obterContaGoogle(g,'dono',{criar:false})).id,c.id);
+});
+test('Google: um e-mail pertence a um só perfil (cliente ou empresa)',async()=>{
+ await obterContaGoogle({id:'g-cli',email:'mesmo@example.test',emailVerified:true},'usuario');
+ await assert.rejects(obterContaGoogle({id:'g-cli',email:'mesmo@example.test',emailVerified:true},'dono',{criar:true,cnpj:'11444777000161'}),e=>e.codigoGoogle==='EMAIL_DE_CLIENTE');
+ assert.equal(rows.dono.length,0);
+});
+test('cadastro manual: e-mail de cliente não vira empresa, nem o contrário',async()=>{
+ assert.equal((await register('usuario')).status,201);
+ const r=await register('dono');assert.equal(r.status,409);assert.match(r.body.error,/conta de cliente/);
+ assert.equal(rows.dono.length,0);
+});
 test('limite real de solicitações devolve 429 após a cota',()=>{
  const limit=security.criarLimitador({janelaMs:10000,maximo:2});let next=0,status;
  const res={status(v){status=v;return this;},json(){}};for(let i=0;i<3;i++)limit({ip:'local',method:'POST',path:'/solicitar'},res,()=>next++);

@@ -131,16 +131,57 @@ async function userFetch(path, options = {}) {
   return response;
 }
 
+/** Dígitos verificadores do CNPJ (a consulta à Receita é feita no servidor). */
+function cnpjValidoNoNavegador(cnpj) {
+  if (!/^\d{14}$/.test(cnpj) || /^(\d)\1{13}$/.test(cnpj)) return false;
+  const digito = (base) => {
+    const pesos = base.length === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+    const resto = base.split("").reduce((soma, n, i) => soma + Number(n) * pesos[i], 0) % 11;
+    return resto < 2 ? 0 : 11 - resto;
+  };
+  const d1 = digito(cnpj.slice(0, 12));
+  return d1 === Number(cnpj[12]) && digito(cnpj.slice(0, 12) + d1) === Number(cnpj[13]);
+}
+
 async function tratarSessaoEncerrada(response, tipo, tokenUsado) {
-  if (response.status !== 401) return;
+  if (response.status !== 401 && response.status !== 403) return;
   const data = await response.clone().json().catch(() => ({}));
-  if (data.code !== "SESSAO_INVALIDA") return;
+  const bloqueada = response.status === 403 && data.code === "CONTA_BLOQUEADA";
+  if (!bloqueada && !(response.status === 401 && data.code === "SESSAO_INVALIDA")) return;
   // Uma resposta atrasada não pode encerrar um login mais recente.
   if ((tipo === "dono" ? getDonoToken() : getAuthToken()) !== tokenUsado) return;
   if (tipo === "dono") clearDonoToken();
   else clearCurrentUser();
   const perfil = tipo === "dono" ? "empresa" : "cliente";
+  if (bloqueada) {
+    // A tela de login mostra o motivo (bloqueio ou suspensão, com a data).
+    try { sessionStorage.setItem("autoshine:aviso-acesso", data.error || "Sua conta está bloqueada."); } catch {}
+    window.location.href = `cadastro.html?perfil=${perfil}&mode=login&auth=conta_bloqueada`;
+    return;
+  }
   window.location.href = `cadastro.html?perfil=${perfil}&mode=login&auth=session_expired`;
+}
+
+/**
+ * Conta bloqueada ou suspensa pelo admin sai na hora: a cada 20 s (e ao voltar para a aba)
+ * a página confere a conta logada. A resposta 403/401 encerra a sessão via tratarSessaoEncerrada.
+ */
+function vigiarContaLogada() {
+  const conferir = () => {
+    if (document.visibilityState !== "visible") return;
+    if (getAuthToken()) userFetch("/api/auth/me").catch(() => {});
+    if (getDonoToken()) donoFetch("/api/dono/me").catch(() => {});
+  };
+  setInterval(conferir, 20000);
+  document.addEventListener("visibilitychange", conferir);
+}
+
+/** Aviso de conta bloqueada/suspensa na tela de login, com o motivo vindo do servidor. */
+function mostrarAvisoDeAcesso() {
+  if (new URLSearchParams(window.location.search).get("auth") !== "conta_bloqueada") return;
+  let motivo = "";
+  try { motivo = sessionStorage.getItem("autoshine:aviso-acesso") || ""; sessionStorage.removeItem("autoshine:aviso-acesso"); } catch {}
+  notify(motivo || "Sua conta está bloqueada ou suspensa. Fale com o suporte.", "error");
 }
 
 function readFileAsDataUrl(file) {
@@ -182,9 +223,21 @@ function ensureToastRoot() {
     root.className = "toast-stack";
     root.dataset.toastRoot = "true";
     root.setAttribute("aria-label", "Notificações");
+    // Popover: a pilha de avisos entra na camada superior do navegador e aparece
+    // por cima de um <dialog> aberto (sem isso, o aviso ficava atrás da janela).
+    if (typeof root.showPopover === "function") root.setAttribute("popover", "manual");
     document.body.appendChild(root);
   }
   return root;
+}
+
+/** Reabre a pilha de avisos para ela ficar acima do último <dialog> aberto. */
+function trazerAvisosParaFrente(root) {
+  if (typeof root.showPopover !== "function") return;
+  try {
+    if (root.matches(":popover-open")) root.hidePopover();
+    root.showPopover();
+  } catch {}
 }
 
 function showToast(message, type = "info", options = {}) {
@@ -241,6 +294,7 @@ function showToast(message, type = "info", options = {}) {
   toast.querySelector("button").addEventListener("click", close);
   toastRecords.set(key, { element: toast, type, close });
   root.appendChild(toast);
+  trazerAvisosParaFrente(root);
   resume();
   return toast;
 }
@@ -361,6 +415,20 @@ document.addEventListener("keydown", event => {
     }
   }
 }, true);
+/**
+ * Campos numéricos do site inteiro só aceitam o que faz sentido neles:
+ * preço (inputmode="decimal"): números e vírgula/ponto;
+ * CPF, CNPJ, CEP e telefone (inputmode="numeric"/"tel"): números e os sinais da máscara.
+ */
+document.addEventListener("input", event => {
+  const campo = event.target;
+  if (!(campo instanceof HTMLInputElement)) return;
+  const permitido = { decimal: /[^\d.,]/g, numeric: /[^\d.\-\/() ]/g, tel: /[^\d()+\- ]/g }[campo.inputMode];
+  if (!permitido) return;
+  const limpo = campo.value.replace(permitido, "");
+  if (limpo !== campo.value) campo.value = limpo;
+}, true);
+
 document.addEventListener("focusin", event => {
   const top = modalStack.at(-1);
   if (top && !top.root.contains(event.target)) (modalFocusable(top.root)[0] || top.root).focus({ preventScroll: true });
@@ -1325,16 +1393,18 @@ function getShopPreviewController() {
     const rows = services.slice(0, 3).map((service) => {
       const price = service.preco;
       const hasPrice = price !== null && price !== undefined && String(price).trim() !== "" && Number.isFinite(Number(price)) && Number(price) >= 0;
-      return `<li><strong>${escapeHtml(service.nome || "Serviço")}</strong>
+      // Clicar no serviço já abre o agendamento dele (sem passar por "Ver todos os serviços").
+      const agendar = `agendamento.html?shopId=${encodeURIComponent(loja.id)}&servicoId=${encodeURIComponent(service.id)}&servico=${encodeURIComponent(service.nome || "")}`;
+      return `<li><a class="shop-preview-service-link" href="${agendar}" aria-label="Agendar ${escapeHtml(service.nome || "serviço")}"><strong>${escapeHtml(service.nome || "Serviço")}</strong>
         <span><b>${hasPrice ? escapeHtml(Number(price).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })) : "Preço a consultar"}</b>
-        <span>${escapeHtml(String(service.duracao || "").trim() || "Duração a consultar")}</span></span></li>`;
+        <span>${escapeHtml(String(service.duracao || "").trim() || "Duração a consultar")}</span></span><em class="shop-preview-book">Agendar →</em></a></li>`;
     }).join("");
     panel.innerHTML = `
       <div class="shop-preview-photo"></div>
       <button class="shop-preview-close" type="button" data-preview-close aria-label="Fechar prévia">&times;</button>
       ${createFavoriteButtonHtml(card.querySelector("[data-favorite-toggle]")?.classList.contains("is-favorited"), loja.id)}
       <div class="shop-preview-content">
-        <p class="shop-preview-label">Prévia dos serviços</p>
+        <p class="shop-preview-label">Prévia dos serviços · clique em um serviço para agendar</p>
         <h2 id="shop-preview-title">${escapeHtml(loja.nome || "Estabelecimento")}</h2>
         <div class="shop-preview-rating"></div>
         ${loja.descricao ? `<p class="shop-preview-description">${escapeHtml(loja.descricao)}</p>` : ""}
@@ -1726,6 +1796,39 @@ function createBookingListController(list, role, onLoad = () => {}) {
   list.before(toolbar);
   const message = toolbar.querySelector('p');
   if (role === 'parceiro') toolbar.before(pickupCodeForm(() => load()));
+  // Parceiro: filtro por situação e busca por cliente, logo abaixo do código de retirada.
+  let filtroSituacao = 'todos', buscaCliente = '';
+  if (role === 'parceiro') {
+    const filtros = document.createElement('div');
+    filtros.className = 'booking-filters';
+    filtros.innerHTML = `<div class="field"><label for="booking-filter-status">Situação</label>
+        <select id="booking-filter-status">
+          <option value="todos">Todos</option>
+          <option value="pendente">Pendentes (a confirmar)</option>
+          <option value="confirmado">Confirmados</option>
+          <option value="alterado">Alterados (reagendados ou editados)</option>
+          <option value="cancelado">Cancelados (com motivo)</option>
+          <option value="finalizado">Finalizados</option>
+        </select></div>
+      <div class="field"><label for="booking-filter-search">Buscar cliente</label>
+        <input id="booking-filter-search" type="search" placeholder="Nome ou e-mail do cliente" autocomplete="off" /></div>`;
+    toolbar.before(filtros);
+    filtros.querySelector('select').addEventListener('change', (e) => { filtroSituacao = e.target.value; render(); });
+    filtros.querySelector('input').addEventListener('input', (e) => { buscaCliente = textoBusca(e.target.value).trim(); render(); });
+  }
+  function passaNoFiltro(ag) {
+    if (filtroSituacao === 'alterado' ? !(ag.alteracoes || []).length : filtroSituacao !== 'todos' && ag.status !== filtroSituacao) return false;
+    if (!buscaCliente) return true;
+    return textoBusca(`${ag.usuario?.nome || ''} ${ag.nomeCliente || ''} ${ag.usuario?.email || ''} ${ag.emailCliente || ''}`).includes(buscaCliente);
+  }
+  function render() {
+    const expanded = new Set([...list.querySelectorAll('.booking-history[open]')].map(d=>d.closest('[data-booking-card]').dataset.bookingCard));
+    const visiveis = bookings.filter(passaNoFiltro);
+    list.innerHTML = visiveis.length
+      ? visiveis.map(ag=>bookingCardHtml(ag,role)).join('')
+      : `<p class="empty-copy">${bookings.length ? 'Nenhum agendamento com esse filtro.' : 'Nenhum agendamento encontrado.'}</p>`;
+    for (const card of list.querySelectorAll('[data-booking-card]')) if (expanded.has(card.dataset.bookingCard)) card.querySelector('.booking-history')?.setAttribute('open','');
+  }
   let bookings = [], signature = '', loading = false, saving = false, reloadRequested = false;
   async function load({ silent = false } = {}) {
     if (saving || (silent && list.querySelector('[data-booking-editor]'))) return;
@@ -1739,9 +1842,7 @@ function createBookingListController(list, role, onLoad = () => {}) {
       bookings = data.agendamentos || [];
       const nextSignature = JSON.stringify(bookings);
       if (signature !== nextSignature || !silent) {
-        const expanded = new Set([...list.querySelectorAll('.booking-history[open]')].map(d=>d.closest('[data-booking-card]').dataset.bookingCard));
-        list.innerHTML = bookings.length ? bookings.map(ag=>bookingCardHtml(ag,role)).join('') : '<p class="empty-copy">Nenhum agendamento encontrado.</p>';
-        for (const card of list.querySelectorAll('[data-booking-card]')) if (expanded.has(card.dataset.bookingCard)) card.querySelector('.booking-history')?.setAttribute('open','');
+        render();
         signature = nextSignature;
         onLoad(bookings);
       }
@@ -2092,7 +2193,7 @@ async function initPartnerPage() {
       ? partnerReports.map((report) => {
           const status = String(report.status || "pendente").toLowerCase();
           const attachments = reportAttachments(report);
-          const attachmentLinks = attachments.map((file) => `<a class="partner-report-attachment" href="#" data-attachment-url="/api/parceiro/denuncias/${report.id}/anexos/${encodeURIComponent(file)}" target="_blank" rel="noopener">Carregando ${escapeHtml(file)}</a>`).join("");
+          const attachmentLinks = attachments.map((file) => `<a class="partner-report-attachment" href="#" data-attachment-url="/api/denuncias/${report.id}/anexos/${encodeURIComponent(file)}" target="_blank" rel="noopener">Carregando ${escapeHtml(file)}</a>`).join("");
           const finalizado = ["procedente", "rejeitada"].includes(status);
           const podeResponder = !finalizado && status !== "contestada";
           const data = report.createdAt ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(report.createdAt)) : "";
@@ -2159,8 +2260,19 @@ async function initPartnerPage() {
     return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${partnerIconPaths[name] || ""}</svg>`;
   }
 
+  let redesenhoPendente = false;
   function renderPartnerDashboard() {
     if (!dashboardRoot) return;
+    // A lista de agendamentos se atualiza a cada 30 s. Com a janela de denúncias aberta,
+    // redesenhar o painel fecharia a janela e apagaria a defesa sendo escrita: espera fechar.
+    const janelaDenuncias = dashboardRoot.querySelector("[data-partner-reports-dialog]");
+    if (janelaDenuncias?.open) {
+      if (!redesenhoPendente) {
+        redesenhoPendente = true;
+        janelaDenuncias.addEventListener("close", () => { redesenhoPendente = false; renderPartnerDashboard(); }, { once: true });
+      }
+      return;
+    }
 
     if (!cachedShops.length) {
       selectedDashboardShopId = "";
@@ -2515,6 +2627,28 @@ async function initPartnerPage() {
       .filter((s) => s.nome && s.descricao && s.duracao && Number.isFinite(s.preco));
   }
 
+  /**
+   * Erro do primeiro serviço preenchido de forma inválida, ou "" se todos estão certos.
+   * Antes, um serviço com preço inválido era descartado sem aviso.
+   */
+  function erroServicosDoFormulario() {
+    const linhas = Array.from(servicesList.querySelectorAll(".partner-service-item"));
+    for (const [i, row] of linhas.entries()) {
+      const campo = (nome) => row.querySelector(`[data-service-field="${nome}"]`);
+      const nome = campo("name").value.trim();
+      const preco = campo("price").value.trim();
+      const duracao = campo("duration").value.trim();
+      const descricao = campo("description").value.trim();
+      const rotulo = `Serviço ${i + 1}${nome ? ` (${nome})` : ""}`;
+      const falha = (mensagem, elemento) => { elemento?.focus(); return `${rotulo}: ${mensagem}`; };
+      if (!nome) return falha("informe o nome.", campo("name"));
+      if (!/^\d{1,6}([.,]\d{1,2})?$/.test(preco) || Number(preco.replace(",", ".")) <= 0) return falha("o preço deve ser um valor em reais, só com números (ex.: 89,90).", campo("price"));
+      if (!duracao || !/\d/.test(duracao)) return falha("informe a duração com números (ex.: 45 min ou 1h30).", campo("duration"));
+      if (!descricao) return falha("informe a descrição.", campo("description"));
+    }
+    return "";
+  }
+
   function setScheduleDays(daysValue) {
     const days = parseScheduleDays(daysValue || defaultScheduleDays);
     form.querySelectorAll('input[name="agendaDias"]').forEach((input) => {
@@ -2543,6 +2677,7 @@ async function initPartnerPage() {
 
   function resetPartnerForm() {
     form.reset();
+    limparEndereco();
     clearServicesRows();
     resetScheduleFields();
     if (photoFileInput) photoFileInput.value = "";
@@ -2597,6 +2732,7 @@ async function initPartnerPage() {
     document.getElementById("partner-shop-name").value = loja.nome || "";
     document.getElementById("partner-summary").value = loja.descricao || "";
     document.getElementById("partner-address").value = loja.endereco || "";
+    preencherEnderecoSalvo(loja.endereco);
     document.getElementById("partner-photo").value = loja.fotoUrl || "";
     document.getElementById("partner-cover").value = loja.capaUrl || "";
     if (paymentsInput) paymentsInput.value = loja.formasPagamento || "";
@@ -2829,6 +2965,8 @@ async function initPartnerPage() {
         unreadBookingChanges = items.reduce((sum,ag)=>sum+bookingUnread(ag,'parceiro').length,0);
         renderPartnerDashboard();
         updateBookingsNavBadge();
+        // Agendamento novo também chega ao sininho: atualiza o contador junto com a lista.
+        loadPartnerNotifications().catch?.(() => {});
       });
     }
     await partnerBookingController.load();
@@ -2868,8 +3006,12 @@ async function initPartnerPage() {
         const form = dashboardRoot.querySelector("[data-partner-defense-form]");
         const list = dashboardRoot.querySelector("[data-partner-reports-list]");
         const context = dashboardRoot.querySelector("[data-partner-defense-context]");
+        // Cada denúncia abre o formulário limpo: sem o texto, os anexos ou o erro da anterior.
+        form.reset();
+        const feedbackAnterior = form.querySelector("[data-partner-defense-feedback]");
+        if (feedbackAnterior) { feedbackAnterior.textContent = ""; feedbackAnterior.className = "partner-defense-feedback"; }
         form.elements.denunciaId.value = String(report.id);
-        const previousAttachments = reportAttachments(report).map((filename) => `<a href="#" data-attachment-url="/api/parceiro/denuncias/${report.id}/anexos/${encodeURIComponent(filename)}" target="_blank" rel="noopener">Carregando ${escapeHtml(filename)}</a>`).join("");
+        const previousAttachments = reportAttachments(report).map((filename) => `<a href="#" data-attachment-url="/api/denuncias/${report.id}/anexos/${encodeURIComponent(filename)}" target="_blank" rel="noopener">Carregando ${escapeHtml(filename)}</a>`).join("");
         context.innerHTML = `<h3>${escapeHtml(report.loja?.nome || "Sua loja")} · ${escapeHtml(report.motivo)}</h3><p><strong>Relato do cliente:</strong> ${escapeHtml(report.detalhes || "Sem detalhes adicionais.")}</p>${report.respostaLoja ? `<p><strong>Resposta anterior:</strong> ${escapeHtml(report.respostaLoja)}</p>` : ""}${previousAttachments ? `<p><strong>Anexos anteriores:</strong> ${previousAttachments}</p>` : ""}${report.parecerAdmin ? `<p><strong>Parecer anterior:</strong> ${escapeHtml(report.parecerAdmin)}</p>` : ""}`;
         hydratePartnerAttachments(context);
         list?.classList.add("hidden");
@@ -2946,7 +3088,7 @@ async function initPartnerPage() {
         const token = getDonoToken();
         const formData = new FormData(defenseForm);
         const denunciaId = defenseForm.elements.denunciaId.value;
-        const response = await fetch(`/api/parceiro/denuncias/${encodeURIComponent(denunciaId)}/responder`, {
+        const response = await fetch(`/api/denuncias/${encodeURIComponent(denunciaId)}/responder`, {
           method: "POST",
           headers: token ? { Authorization: `Bearer ${token}` } : {},
           body: formData,
@@ -2969,6 +3111,13 @@ async function initPartnerPage() {
 
   // Botão adicionar serviço no form principal
   addServiceButton.addEventListener("click", () => createServiceRow());
+  // Atalho no topo para criar um serviço do zero (o botão do fim da lista ficava escondido).
+  document.getElementById("add-partner-service-top")?.addEventListener("click", () => {
+    createServiceRow();
+    const nova = servicesList.lastElementChild;
+    nova?.scrollIntoView({ behavior: "smooth", block: "center" });
+    nova?.querySelector('[data-service-field="name"]')?.focus({ preventScroll: true });
+  });
 
   // Chips de serviço rápido
   document.querySelectorAll("[data-quick-service]").forEach((chip) => {
@@ -2984,27 +3133,143 @@ async function initPartnerPage() {
     });
   });
 
-  // Usar localização atual
+  // ── Endereço em campos (CEP, rua, número/quadra e lote, bairro, cidade/UF) ──
+  // Rua, bairro, cidade e UF vêm do CEP (BrasilAPI): não dá para digitar um endereço qualquer.
+  // O texto completo é montado no campo oculto #partner-address, que segue para o servidor.
+  const campoCep = document.getElementById("partner-cep");
+  const campoRua = document.getElementById("partner-street");
+  const campoNumero = document.getElementById("partner-number");
+  const campoComplemento = document.getElementById("partner-complement");
+  const campoBairro = document.getElementById("partner-district");
+  const campoCidade = document.getElementById("partner-city");
+  const cepFeedback = document.getElementById("partner-cep-feedback");
+  // "var": resetPartnerForm() pode limpar este estado antes desta linha ser executada.
+  var cepConfirmado = null;   // { cep, cidade, uf, latitude?, longitude? }
+  var enderecoLegado = false; // loja antiga, cadastrada antes dos campos separados
+
+  const soDigitos = (v) => String(v || "").replace(/\D/g, "");
+  const cepFormatado = (cep) => cep.replace(/^(\d{5})(\d{3})$/, "$1-$2");
+
+  function montarEndereco() {
+    if (!campoCep) return;
+    if (enderecoLegado && !soDigitos(campoCep.value)) return;
+    const rua = campoRua.value.trim(), numero = campoNumero.value.trim(), complemento = campoComplemento.value.trim();
+    const bairro = campoBairro.value.trim();
+    const cep = soDigitos(campoCep.value);
+    addressInput.value = rua && cepConfirmado
+      ? `${rua}, ${numero}${complemento ? ` - ${complemento}` : ""} - ${bairro}, ${cepConfirmado.cidade} - ${cepConfirmado.uf}, CEP ${cepFormatado(cep)}`
+      : "";
+  }
+
+  /** Erro do endereço no passo 1, ou "" quando está completo e confirmado pelo CEP. */
+  function erroEnderecoDoPasso() {
+    if (!campoCep) return addressInput.value.trim() ? "" : "Informe o endereço.";
+    if (enderecoLegado && !soDigitos(campoCep.value)) return "";
+    const cep = soDigitos(campoCep.value);
+    if (cep.length !== 8) return "Informe o CEP do lava jato (8 números).";
+    if (!cepConfirmado || cepConfirmado.cep !== cep) return "Aguarde a confirmação do CEP ou confira se ele está correto.";
+    if (campoRua.value.trim().length < 3) return "Informe a rua ou avenida.";
+    if (!campoNumero.value.trim()) return "Informe o número ou a quadra e o lote.";
+    if (campoBairro.value.trim().length < 2) return "Informe o bairro.";
+    return "";
+  }
+
+  async function confirmarCep({ manterCoordenadas = false } = {}) {
+    const cep = soDigitos(campoCep.value);
+    cepConfirmado = null;
+    campoCidade.value = "";
+    montarEndereco();
+    if (cep.length !== 8) {
+      setPartnerFeedback(cepFeedback, cep ? "O CEP tem 8 números." : "", cep ? "warning" : "");
+      return false;
+    }
+    setPartnerFeedback(cepFeedback, "Consultando o CEP...", "warning");
+    try {
+      const res = await fetch(`/api/validacoes/cep/${cep}`);
+      const data = await res.json().catch(() => ({}));
+      if (soDigitos(campoCep.value) !== cep) return false; // o CEP mudou durante a consulta
+      if (!res.ok || !data.endereco) {
+        setPartnerFeedback(cepFeedback, data.error || "CEP não encontrado. Confira os números.", "invalid");
+        return false;
+      }
+      const e = data.endereco;
+      enderecoLegado = false;
+      cepConfirmado = { cep, cidade: e.cidade, uf: e.uf, latitude: e.latitude, longitude: e.longitude };
+      if (e.rua) campoRua.value = e.rua;
+      if (e.bairro) campoBairro.value = e.bairro;
+      campoCidade.value = `${e.cidade} - ${e.uf}`;
+      if (!manterCoordenadas) { latitudeInput.value = ""; longitudeInput.value = ""; }
+      montarEndereco();
+      setPartnerFeedback(cepFeedback, `CEP confirmado: ${e.cidade} - ${e.uf}.${e.rua ? "" : " Este CEP é da cidade toda: informe a rua e o bairro."}`, "valid");
+      return true;
+    } catch {
+      setPartnerFeedback(cepFeedback, "Não foi possível consultar o CEP agora. Tente novamente.", "invalid");
+      return false;
+    }
+  }
+
+  /** Preenche os campos ao editar uma loja; endereço antigo (texto livre) fica como está. */
+  function preencherEnderecoSalvo(endereco) {
+    if (!campoCep) return;
+    const m = String(endereco || "").match(/^(.*?), (.*?)(?: - (.*?))? - (.*?), (.*?) - ([A-Z]{2}), CEP (\d{5})-?(\d{3})$/);
+    if (m) {
+      enderecoLegado = false;
+      [campoRua.value, campoNumero.value, campoComplemento.value, campoBairro.value] = [m[1], m[2], m[3] || "", m[4]];
+      campoCep.value = `${m[7]}-${m[8]}`;
+      campoCidade.value = `${m[5]} - ${m[6]}`;
+      cepConfirmado = { cep: `${m[7]}${m[8]}`, cidade: m[5], uf: m[6] };
+      setPartnerFeedback(cepFeedback, "", "");
+    } else {
+      enderecoLegado = Boolean(endereco);
+      cepConfirmado = null;
+      if (enderecoLegado) setPartnerFeedback(cepFeedback, `Endereço atual: ${endereco}. Para alterar, informe o CEP.`, "warning");
+    }
+  }
+
+  function limparEndereco() {
+    enderecoLegado = false;
+    cepConfirmado = null;
+    const aviso = document.getElementById("partner-cep-feedback");
+    if (aviso) aviso.textContent = "";
+  }
+
+  if (campoCep) {
+    campoCep.addEventListener("input", () => {
+      const d = soDigitos(campoCep.value).slice(0, 8);
+      campoCep.value = d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
+      if (d.length === 8) confirmarCep();
+      else { cepConfirmado = null; campoCidade.value = ""; montarEndereco(); }
+    });
+    [campoRua, campoNumero, campoComplemento, campoBairro].forEach((campo) => campo.addEventListener("input", montarEndereco));
+  }
+
   geocodeAddressButton.addEventListener("click", async () => {
-    const endereco = addressInput.value.trim();
-    if (endereco.length < 6) {
-      setPartnerFeedback(geocodeFeedback, "Informe um endereço mais completo.", "warning");
+    const erro = erroEnderecoDoPasso();
+    if (erro) {
+      setPartnerFeedback(geocodeFeedback, erro, "warning");
       return;
     }
+    const busca = campoCep && cepConfirmado
+      ? `${campoRua.value.trim()}, ${campoNumero.value.trim()}, ${campoBairro.value.trim()}, ${cepConfirmado.cidade}, ${cepConfirmado.uf}, Brasil`
+      : addressInput.value.trim();
 
     geocodeAddressButton.disabled = true;
     setPartnerFeedback(geocodeFeedback, "Buscando coordenadas...", "warning");
     try {
-      const res = await fetch(`/api/geocode?endereco=${encodeURIComponent(endereco)}`);
+      const res = await fetch(`/api/geocode?endereco=${encodeURIComponent(busca)}`);
       const data = await res.json();
-      if (!res.ok || !data.melhor) {
-        setPartnerFeedback(geocodeFeedback, data.error || "Endereço não encontrado.", "invalid");
-        return;
+      if (res.ok && data.melhor) {
+        latitudeInput.value = Number(data.melhor.latitude).toFixed(6);
+        longitudeInput.value = Number(data.melhor.longitude).toFixed(6);
+        setPartnerFeedback(geocodeFeedback, "Endereço localizado e coordenadas preenchidas.", "valid");
+      } else if (Number.isFinite(cepConfirmado?.latitude)) {
+        // O mapa não achou o número exato: usa a posição do CEP.
+        latitudeInput.value = Number(cepConfirmado.latitude).toFixed(6);
+        longitudeInput.value = Number(cepConfirmado.longitude).toFixed(6);
+        setPartnerFeedback(geocodeFeedback, "Número não encontrado no mapa: usamos a posição aproximada do CEP.", "warning");
+      } else {
+        setPartnerFeedback(geocodeFeedback, data.error || "Endereço não encontrado no mapa. Use \"Usar minha localização\" estando no lava jato.", "invalid");
       }
-      latitudeInput.value = Number(data.melhor.latitude).toFixed(6);
-      longitudeInput.value = Number(data.melhor.longitude).toFixed(6);
-      if (data.melhor.endereco) addressInput.value = data.melhor.endereco;
-      setPartnerFeedback(geocodeFeedback, "Endereço localizado e coordenadas preenchidas.", "valid");
     } catch {
       setPartnerFeedback(geocodeFeedback, "Não foi possível buscar o endereço agora.", "invalid");
     } finally {
@@ -3012,6 +3277,7 @@ async function initPartnerPage() {
     }
   });
 
+  // Usar localização atual: coordenadas do aparelho e campos do endereço preenchidos.
   useCurrentLocationButton.addEventListener("click", () => {
     if (!navigator.geolocation) {
       notify("Geolocalização não suportada neste navegador.", "error");
@@ -3026,14 +3292,26 @@ async function initPartnerPage() {
           const url = `/api/geocode/reverso?lat=${encodeURIComponent(latitudeInput.value)}&lon=${encodeURIComponent(longitudeInput.value)}`;
           const res = await fetch(url);
           const data = await res.json();
-          if (res.ok && data.resultado?.endereco) {
-            addressInput.value = data.resultado.endereco;
-            setPartnerFeedback(geocodeFeedback, "Localização capturada e endereço preenchido.", "valid");
-          } else {
-            setPartnerFeedback(geocodeFeedback, "Localização capturada. Confira o endereço manualmente.", "warning");
+          const partes = data.resultado?.partes;
+          if (!res.ok || !partes) throw new Error();
+          if (!campoCep) { addressInput.value = data.resultado.endereco || addressInput.value; }
+          else {
+            if (partes.rua) campoRua.value = partes.rua;
+            if (partes.numero) campoNumero.value = partes.numero;
+            if (partes.bairro) campoBairro.value = partes.bairro;
+            if (partes.cep?.length === 8) {
+              campoCep.value = cepFormatado(partes.cep);
+              await confirmarCep({ manterCoordenadas: true });
+              // O CEP pode trazer rua genérica: a rua encontrada pelo GPS é mais precisa.
+              if (partes.rua) campoRua.value = partes.rua;
+              if (partes.bairro) campoBairro.value = partes.bairro;
+              montarEndereco();
+            }
           }
+          const falta = campoCep ? erroEnderecoDoPasso() : "";
+          setPartnerFeedback(geocodeFeedback, falta ? `Localização capturada. ${falta}` : "Localização capturada e endereço preenchido. Confira os campos.", falta ? "warning" : "valid");
         } catch {
-          setPartnerFeedback(geocodeFeedback, "Localização capturada. Confira o endereço manualmente.", "warning");
+          setPartnerFeedback(geocodeFeedback, "Localização capturada. Preencha o CEP e o número do endereço.", "warning");
         }
       },
       () => setPartnerFeedback(geocodeFeedback, "Não foi possível capturar sua localização agora.", "invalid"),
@@ -3256,8 +3534,14 @@ async function initPartnerPage() {
       notify("Informe latitude e longitude válidas para mostrar no mapa.", "error");
       return;
     }
+    const erroServico = erroServicosDoFormulario();
+    if (erroServico) {
+      wizardGoToStep?.(4);
+      notify(erroServico, "error");
+      return;
+    }
     if (!editingId && !servicos.length) {
-      notify("Adicione pelo menos um serviço válido para publicar.", "error");
+      notify("Adicione pelo menos um serviço para publicar.", "error");
       return;
     }
     if (!agendaDias.length) {
@@ -3391,7 +3675,7 @@ async function initPartnerPage() {
   const partnerGoogleBtn = document.getElementById("partner-google-login-btn");
   if (partnerGoogleBtn) {
     partnerGoogleBtn.addEventListener("click", () => {
-      window.location.href = "/auth/google?parceiro=1&next=cadastro-dono.html";
+      window.location.href = "/auth/google?parceiro=1&modo=login&next=cadastro-dono.html";
     });
   }
 
@@ -3444,8 +3728,9 @@ async function initPartnerPage() {
         if (step === 1) {
           const nome = (document.getElementById("partner-shop-name")?.value || "").trim();
           const desc = (document.getElementById("partner-summary")?.value || "").trim();
-          const addr = (document.getElementById("partner-address")?.value || "").trim();
-          if (!nome || !desc || !addr) { notify("Preencha nome, descrição e endereço antes de continuar.", "error"); return; }
+          if (!nome || !desc) { notify("Preencha o nome e a descrição antes de continuar.", "error"); return; }
+          const erroEndereco = erroEnderecoDoPasso();
+          if (erroEndereco) { notify(erroEndereco, "error"); return; }
           const lat = latitudeInput?.value;
           const lng = longitudeInput?.value;
           if (!lat || !lng) { notify('Clique em "Localizar no mapa" para confirmar o endereço antes de continuar.', "error"); return; }
@@ -3458,6 +3743,8 @@ async function initPartnerPage() {
         if (step === 3) {
           const days = readScheduleDaysFromForm();
           if (!days.length) { notify("Selecione pelo menos um dia de atendimento.", "error"); return; }
+          const erroHorario = erroHorariosDaAgenda();
+          if (erroHorario) { notify(erroHorario, "error"); return; }
         }
         goToStep(step + 1);
       });
@@ -3469,6 +3756,40 @@ async function initPartnerPage() {
         goToStep(step - 1);
       });
     });
+  }
+
+  /**
+   * Passa a foto pela moderação assim que ela é escolhida, e não só ao publicar:
+   * uma foto imprópria nem chega a aparecer na prévia. A publicação verifica de novo.
+   */
+  async function verificarFotoEscolhida(file) {
+    const aviso = document.getElementById("partner-photo-feedback");
+    const mostrar = (texto, erro = false) => { if (aviso) { aviso.textContent = texto; aviso.style.color = erro ? "#e74c3c" : ""; } };
+    mostrar("Verificando a foto...");
+    try {
+      const imagem = await readFileAsDataUrl(file);
+      const res = await donoFetch("/api/moderacao/imagem", {
+        method: "POST",
+        body: JSON.stringify({ imagem, nomeArquivo: file.name, escopo: "loja" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 422 || data.bloqueada) {
+        mostrar("Esta foto foi recusada pela moderação de conteúdo (nudez, armas ou violência). Escolha outra.", true);
+        notify("Foto recusada pela moderação de conteúdo. Escolha outra imagem.", "error");
+        return false;
+      }
+      if (!res.ok) {
+        mostrar(data.error || "Não foi possível usar esta imagem.", true);
+        notify(data.error || "Não foi possível usar esta imagem.", "error");
+        return false;
+      }
+      mostrar("");
+      return true;
+    } catch {
+      // Sem conexão com a verificação: segue; a publicação verifica a foto de novo.
+      mostrar("");
+      return true;
+    }
   }
 
   function initPhotoZone() {
@@ -3674,11 +3995,15 @@ async function initPartnerPage() {
         e.preventDefault();
         zone.classList.remove("is-dragover");
         const file = e.dataTransfer.files[0];
-        if (file && file.type.startsWith("image/")) openCropModal(slotDef, file);
+        if (file && file.type.startsWith("image/")) verificarFotoEscolhida(file).then((ok) => { if (ok) openCropModal(slotDef, file); });
       });
       input.addEventListener("change", () => {
         const file = input.files[0];
-        if (file) openCropModal(slotDef, file);
+        if (!file) return;
+        verificarFotoEscolhida(file).then((ok) => {
+          if (ok) openCropModal(slotDef, file);
+          else input.value = "";
+        });
       });
       adjustBtn?.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -3690,9 +4015,23 @@ async function initPartnerPage() {
     });
   }
 
+  /** Confere os horários de início contra o encerramento antes de sair do passo da agenda. */
+  function erroHorariosDaAgenda() {
+    const fechamento = document.getElementById("partner-closing")?.value || "";
+    const horarios = parseScheduleTimes(scheduleTimesInput?.value || "");
+    if (!/^\d{2}:\d{2}$/.test(fechamento)) return "Informe o horário de encerramento dos atendimentos.";
+    if (!horarios.length) return "Selecione pelo menos um horário de início.";
+    const depois = horarios.filter((h) => h >= fechamento);
+    if (depois.length) {
+      return `O encerramento é às ${fechamento}, mas ${depois.length === 1 ? "o horário" : "os horários"} ${depois.join(", ")} ${depois.length === 1 ? "começa" : "começam"} nesse horário ou depois. Desmarque ${depois.length === 1 ? "esse horário" : "esses horários"} ou mude o encerramento.`;
+    }
+    return "";
+  }
+
   function initTimeTags() {
     const grid = document.getElementById("schedule-time-grid");
     if (!scheduleTimesInput || !grid) return;
+    const campoFechamento = document.getElementById("partner-closing");
 
     // Gera todos os horários de 00:00 até 23:30 (de 30 em 30 min)
     const allSlots = [];
@@ -3719,15 +4058,33 @@ async function initPartnerPage() {
 
     function refreshChips() {
       const active = getActiveTimes();
+      const fechamento = campoFechamento?.value || "";
       btns.forEach((btn) => {
-        btn.classList.toggle("is-selected", active.includes(btn.dataset.addTime));
+        const horario = btn.dataset.addTime;
+        // Horários a partir do encerramento não podem ser início de atendimento.
+        const depoisDoFechamento = Boolean(fechamento) && horario >= fechamento;
+        btn.classList.toggle("is-selected", active.includes(horario));
+        btn.classList.toggle("is-after-close", depoisDoFechamento);
+        btn.title = depoisDoFechamento ? `Depois do encerramento (${fechamento})` : "";
       });
+      const feedback = document.getElementById("partner-schedule-feedback");
+      if (feedback) {
+        const erro = erroHorariosDaAgenda();
+        feedback.textContent = erro && active.length ? erro : "";
+        feedback.style.color = erro ? "#e74c3c" : "";
+      }
     }
+    campoFechamento?.addEventListener("input", refreshChips);
 
     btns.forEach((btn) => {
       btn.addEventListener("click", () => {
         const time = btn.dataset.addTime;
         const times = getActiveTimes();
+        const fechamento = campoFechamento?.value || "";
+        if (!times.includes(time) && fechamento && time >= fechamento) {
+          notify(`O atendimento encerra às ${fechamento}. Escolha um horário de início antes disso ou mude o encerramento.`, "warning");
+          return;
+        }
         if (times.includes(time)) {
           setActiveTimes(times.filter((t) => t !== time));
         } else {
@@ -3937,11 +4294,21 @@ async function initOwnerRegisterPage() {
   });
 
   // Botões Google → iniciar OAuth como parceiro
-  function startGoogleAuthDono() {
-    window.location.href = "/auth/google?parceiro=1&next=cadastro-dono.html";
-  }
-  if (googleLoginBtn) googleLoginBtn.addEventListener("click", startGoogleAuthDono);
-  if (googleRegisterBtn) googleRegisterBtn.addEventListener("click", startGoogleAuthDono);
+  // "Entrar com Google" só entra em conta de parceiro que já existe.
+  if (googleLoginBtn) googleLoginBtn.addEventListener("click", () => {
+    window.location.href = "/auth/google?parceiro=1&modo=login&next=cadastro-dono.html";
+  });
+  // "Cadastrar com Google" cria a conta e exige o CNPJ antes.
+  if (googleRegisterBtn) googleRegisterBtn.addEventListener("click", () => {
+    const campoCnpj = document.getElementById("owner-register-cnpj");
+    const cnpj = (campoCnpj?.value || "").replace(/\D/g, "");
+    if (!cnpjValidoNoNavegador(cnpj)) {
+      notify("Para cadastrar com Google, informe antes o CNPJ da empresa no formulário abaixo.", "error");
+      campoCnpj?.focus();
+      return;
+    }
+    window.location.href = `/auth/google?parceiro=1&modo=cadastro&cnpj=${cnpj}&next=cadastro-dono.html`;
+  });
 
   // Tratar retorno do callback Google
   function handleGoogleCallback() {
@@ -3958,6 +4325,19 @@ async function initOwnerRegisterPage() {
     }
     if (auth === "google_failed") {
       notify("Não foi possível concluir o login com Google. Tente novamente.", "error");
+      window.history.replaceState({}, "", "cadastro-dono.html");
+    }
+    const errosGoogle = {
+      google_sem_conta: ["Não existe conta de empresa com este Google. Faça o cadastro primeiro.", "register"],
+      google_email_cliente: ["Este e-mail do Google já é de uma conta de cliente. Use o e-mail da empresa.", "register"],
+      google_cnpj: ["Informe um CNPJ válido para cadastrar com Google.", "register"],
+      google_cnpj_em_uso: ["Este CNPJ já está cadastrado. Entre com a conta da empresa.", "login"],
+      blocked: ["Esta conta de empresa está bloqueada ou suspensa. Fale com o suporte.", "login"],
+    };
+    if (errosGoogle[auth]) {
+      const [mensagem, modo] = errosGoogle[auth];
+      setMode(modo);
+      notify(mensagem, "error");
       window.history.replaceState({}, "", "cadastro-dono.html");
     }
     return false;
@@ -4042,7 +4422,7 @@ async function initOwnerRegisterPage() {
       event.preventDefault();
       const formData = new FormData(registerForm);
       const nome = String(formData.get("name") || "").trim();
-      const login = normalizeOwnerLogin(formData.get("login"));
+      const login = normalizeOwnerLogin(formData.get("novo-login-empresa"));
       const email = String(formData.get("email") || "").trim().toLowerCase();
       const cnpj = String(formData.get("cnpj") || "").replace(/\D/g, "").trim();
       const senha = String(formData.get("password") || "");
@@ -5523,6 +5903,9 @@ function initAuthPage() {
     try {
       const target = new URL(next, window.location.origin);
       if (target.origin !== window.location.origin) return "servicos.html";
+      // Depois do login o cliente vai para Serviços; só volta à página de origem
+      // quando ela é uma ação específica (agendar, avaliar, favoritos...).
+      if (["/", "/index.html", "/login.html", "/cadastro.html"].includes(target.pathname)) return "servicos.html";
       return `${target.pathname}${target.search}${target.hash}`;
     } catch {
       return "servicos.html";
@@ -5671,6 +6054,16 @@ function initAuthPage() {
 
     if (auth === "google_failed") {
       notify("Não foi possível concluir login com Google. Tente novamente.", "error");
+      window.history.replaceState({}, "", "cadastro.html");
+    }
+
+    if (auth === "google_email_parceiro") {
+      notify("Este e-mail do Google já é de uma conta de empresa. Entre pela opção \"Sou empresa\" ou use outro e-mail.", "error");
+      window.history.replaceState({}, "", "cadastro.html");
+    }
+
+    if (auth === "blocked") {
+      notify("Sua conta está bloqueada ou suspensa. Fale com o suporte.", "error");
       window.history.replaceState({}, "", "cadastro.html");
     }
   }
@@ -5921,6 +6314,9 @@ function initResetSenhaPage() {
 }
 
 // ── Inicialização por página ─────────────────────────────────────────────────
+if (page !== "admin") vigiarContaLogada();
+if (page === "cadastro") mostrarAvisoDeAcesso();
+
 if (page === "home" || page === "servicos") {
   renderOwnerShopsOnHome();
   initCategoryFilter();
@@ -6064,7 +6460,72 @@ function adminFetch(path, options = {}) {
   return fetch(path, { ...options, headers });
 }
 
+/**
+ * Busca do painel admin: em cada aba, um filtro escolhe o campo de referência
+ * (uma coluna da tabela ou um ranking do dashboard) e a caixa de texto filtra as linhas.
+ * Funciona sobre o que já está na tela e se reaplica quando a lista é recarregada.
+ */
+function iniciarBuscaAdmin() {
+  document.querySelectorAll("[data-admin-section]").forEach((secao) => {
+    const tabela = secao.querySelector(".admin-table");
+    const rankings = [...secao.querySelectorAll(".admin-ranking-list")];
+    if (!tabela && !rankings.length) return;
+    const nomeSecao = secao.dataset.adminSection;
+
+    // Campos: colunas da tabela (menos "Ações") ou os rankings do dashboard.
+    const campos = tabela
+      ? [...tabela.querySelectorAll("thead th")].map((th, indice) => ({ rotulo: th.textContent.trim(), indice }))
+          .filter((c) => c.rotulo && !/^a[cç][oõ]es$/i.test(c.rotulo))
+      : rankings.map((lista, indice) => ({ rotulo: lista.previousElementSibling?.textContent.trim() || `Lista ${indice + 1}`, indice }));
+
+    const barra = document.createElement("div");
+    barra.className = "admin-search-bar";
+    barra.innerHTML = `
+      <div class="field"><label for="admin-busca-campo-${nomeSecao}">Pesquisar em</label>
+        <select id="admin-busca-campo-${nomeSecao}"><option value="">${tabela ? "Todos os campos" : "Todos os rankings"}</option>${campos.map((c) => `<option value="${c.indice}">${escapeHtml(c.rotulo)}</option>`).join("")}</select></div>
+      <div class="field"><label for="admin-busca-texto-${nomeSecao}">Pesquisar</label>
+        <input id="admin-busca-texto-${nomeSecao}" type="search" autocomplete="off" placeholder="${tabela ? "Digite para filtrar a lista" : "Nome da loja"}" /></div>
+      <p class="empty-copy admin-search-count" role="status"></p>`;
+    const seletor = barra.querySelector("select");
+    const caixa = barra.querySelector("input");
+    const contador = barra.querySelector(".admin-search-count");
+    (tabela ? tabela.closest(".admin-table-wrap") || tabela : rankings[0].closest("section, article") || rankings[0]).before(barra);
+
+    function aplicar() {
+      const termo = textoBusca(caixa.value).trim();
+      const campo = seletor.value === "" ? null : Number(seletor.value);
+      let visiveis = 0, total = 0;
+      if (tabela) {
+        tabela.querySelectorAll("tbody tr").forEach((linha) => {
+          if (linha.cells.length < 2) return; // linha de "carregando" ou "vazio"
+          total++;
+          const texto = campo === null ? linha.textContent : linha.cells[campo]?.textContent || "";
+          const mostra = !termo || textoBusca(texto).includes(termo);
+          linha.hidden = !mostra;
+          if (mostra) visiveis++;
+        });
+      } else {
+        rankings.forEach((lista, indice) => {
+          const ativa = campo === null || campo === indice;
+          lista.querySelectorAll("li").forEach((item) => {
+            total++;
+            const mostra = ativa && (!termo || textoBusca(item.textContent).includes(termo));
+            item.hidden = !mostra;
+            if (mostra) visiveis++;
+          });
+        });
+      }
+      contador.textContent = termo || campo !== null ? `${visiveis} de ${total} resultado(s)` : "";
+    }
+    seletor.addEventListener("change", aplicar);
+    caixa.addEventListener("input", aplicar);
+    // A lista é redesenhada a cada atualização: reaplica o filtro.
+    (tabela ? [tabela.tBodies[0]].filter(Boolean) : rankings).forEach((alvo) => new MutationObserver(aplicar).observe(alvo, { childList: true }));
+  });
+}
+
 async function initAdminPage() {
+  iniciarBuscaAdmin();
   const authShell = document.getElementById("admin-auth-shell");
   const managementShell = document.getElementById("admin-management-shell");
   const loginForm = document.getElementById("admin-login-form");
@@ -7379,14 +7840,16 @@ async function initAdminPage() {
     tab.addEventListener("click", () => setAdminSection(tab.dataset.adminTab));
   });
 
+  // "Fechar" fica fora do guardAction: ele só deixa passar botões de ação
+  // ([data-admin-resource-action]) e por isso o clique em "Fechar" era ignorado.
+  function fecharDenunciaAdmin() {
+    adminAttachmentObjectUrls.forEach((url) => URL.revokeObjectURL(url));
+    adminAttachmentObjectUrls = [];
+  }
+  reportDialog?.querySelector("[data-close-admin-report]")?.addEventListener("click", () => reportDialog.close());
+  reportDialog?.addEventListener("close", fecharDenunciaAdmin);
+
   managementShell.addEventListener("click", guardAction(async (event) => {
-    const closeReportButton = event.target.closest("[data-close-admin-report]");
-    if (closeReportButton) {
-      reportDialog?.close();
-      adminAttachmentObjectUrls.forEach((url) => URL.revokeObjectURL(url));
-      adminAttachmentObjectUrls = [];
-      return;
-    }
     const actionBtn = event.target.closest("[data-admin-resource-action]");
     if (!actionBtn) return;
     const action = actionBtn.dataset.adminResourceAction;

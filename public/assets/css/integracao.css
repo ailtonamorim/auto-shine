@@ -694,3 +694,35 @@ html[data-theme="light"] .booking-received-item h3 {
 .pickup-code-form label { font-weight: 600; }
 .pickup-code-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .pickup-code-row input { flex: 1 1 160px; min-width: 0; font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: var(--fs-lg); letter-spacing: .2em; text-transform: uppercase; }
+
+/* Pilha de avisos como popover (camada superior): anula o estilo padrão do navegador
+   e mantém a posição fixa no canto inferior direito. */
+.toast-stack[popover] {
+  inset: auto clamp(12px, 3vw, 28px) clamp(12px, 3vw, 28px) auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: visible;
+}
+.toast-stack[popover]:not(:popover-open) { display: none; }
+.toast-stack[popover]:popover-open { display: grid; }
+
+/* Serviço da prévia é um atalho para agendar. */
+.shop-preview-service-link { display: block; color: inherit; text-decoration: none; border-radius: 8px; padding: 4px 6px; margin: -4px -6px; }
+.shop-preview-service-link > strong { display: block; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.shop-preview-service-link > span { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; margin-top: 3px; font-size: var(--fs-sm); color: var(--muted); }
+.shop-preview-service-link .shop-preview-book { display: block; margin-top: 4px; font-style: normal; font-size: var(--fs-xs); font-weight: 700; color: var(--accent, #3b82f6); }
+.shop-preview-service-link:hover, .shop-preview-service-link:focus-visible { background: rgba(59, 130, 246, 0.12); }
+
+/* Filtro e busca dos agendamentos do parceiro (abaixo do código de retirada). */
+.booking-filters { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(220px, 2fr); gap: 12px; margin: 16px 0 4px; }
+.booking-filters .field { margin: 0; }
+@media (max-width: 640px) { .booking-filters { grid-template-columns: 1fr; } }
+
+/* Busca com filtro de campo nas abas do painel admin. */
+.admin-search-bar { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(220px, 2fr) auto; align-items: end; gap: 12px; margin: 12px 0 16px; }
+.admin-search-bar .field { margin: 0; }
+.admin-search-bar .admin-search-count { margin: 0 0 10px; white-space: nowrap; }
+@media (max-width: 720px) { .admin-search-bar { grid-template-columns: 1fr; } }

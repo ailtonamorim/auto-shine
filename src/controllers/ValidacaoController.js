@@ -11,6 +11,10 @@ class ValidacaoController extends BaseController {
       res.json(await this.validacoes.validarCpf(req.params.cpf));
     });
 
+    this.cep = this.acao(async (req, res) => {
+      res.json(await this.validacoes.validarCep(req.params.cep));
+    });
+
     this.cnpj = this.acao(async (req, res) => {
       res.json(await this.validacoes.validarCnpj(req.params.cnpj));
     });

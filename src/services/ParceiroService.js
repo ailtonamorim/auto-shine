@@ -30,8 +30,9 @@ class ParceiroService {
    * @param {Function} deps.consultarCnpj consulta externa do CNPJ
    * @param {Function} deps.gerarToken gera o JWT do parceiro
    */
-  constructor({ donos, notificacoes, denuncias, verificacao, consultarCnpj, gerarToken }) {
+  constructor({ donos, usuarios, notificacoes, denuncias, verificacao, consultarCnpj, gerarToken }) {
     this.donos = donos;
+    this.usuarios = usuarios;
     this.notificacoes = notificacoes;
     this.denuncias = denuncias;
     this.verificacao = verificacao;
@@ -53,7 +54,11 @@ class ParceiroService {
     await this.avisarCnpjNaReceita(cnpjNorm);
     if (await this.donos.buscarPorLogin(loginNorm)) throw new HttpError(409, "Este login ja esta em uso.");
     if (await this.donos.buscarPorCnpj(cnpjNorm)) throw new HttpError(409, "Este CNPJ ja esta cadastrado no sistema.");
-    if (emailNorm && await this.donos.buscarPorEmail(emailNorm)) throw new HttpError(409, "Este email ja esta em uso.");
+    if (emailNorm && await this.donos.buscarPorEmail(emailNorm)) throw new HttpError(409, "Este e-mail já está em uso por outra empresa.");
+    // Um e-mail pertence a um só perfil: não cria empresa com o e-mail de um cliente.
+    if (emailNorm && this.usuarios && await this.usuarios.buscarPorEmail(emailNorm)) {
+      throw new HttpError(409, "Este e-mail já está cadastrado como conta de cliente. Use o e-mail da empresa.");
+    }
     const senhaHash = await bcrypt.hash(senha, 10);
     return this.donos.criar({ nome: String(nome).trim(), login: loginNorm, cnpj: cnpjNorm, email: emailNorm, senha: senhaHash });
   }

@@ -6,13 +6,13 @@ const { obterContaGoogle } = require("../utils/conta-google");
 const { gerarTokenUsuario, gerarTokenDono } = require("../utils/tokens");
 const { setAuthCookie, clearAuthCookie, autenticarUsuario } = require("../middlewares/auth");
 const { limitarAuth } = require("../middlewares/security");
-const { UsuarioRepository } = require("../repositories");
+const { UsuarioRepository, DonoRepository } = require("../repositories");
 const ClienteAuthService = require("../services/ClienteAuthService");
 const GoogleAuthService = require("../services/GoogleAuthService");
 const AuthController = require("../controllers/AuthController");
 
 const controller = new AuthController({
-  clienteAuthService: new ClienteAuthService({ usuarios: new UsuarioRepository(prisma), verificacao, gerarToken: gerarTokenUsuario }),
+  clienteAuthService: new ClienteAuthService({ usuarios: new UsuarioRepository(prisma), donos: new DonoRepository(prisma), verificacao, gerarToken: gerarTokenUsuario }),
   googleAuthService: new GoogleAuthService({ obterContaGoogle, gerarTokenUsuario, gerarTokenDono, configurado: googleConfig.configurado }),
   verificacao,
   passport: configurarPassport(),

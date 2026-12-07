@@ -30,8 +30,9 @@ class AgendamentoService {
    * @param {Function} deps.enfileirarNotificacoes outbox de notificações
    * @param {Function} deps.sincronizarExpirados marca reservas vencidas como expiradas
    */
-  constructor({ agendamentos, lojas, servicos, avaliacoes, comAgendaBloqueada, enfileirarNotificacoes, sincronizarExpirados }) {
+  constructor({ agendamentos, lojas, servicos, avaliacoes, notificacoes, comAgendaBloqueada, enfileirarNotificacoes, sincronizarExpirados }) {
     this.agendamentos = agendamentos;
+    this.notificacoes = notificacoes;
     this.lojas = lojas;
     this.servicos = servicos;
     this.avaliacoes = avaliacoes;
@@ -139,7 +140,28 @@ class AgendamentoService {
       await this.enfileirarNotificacoes(tx, { agendamentoId: novo.id, evento: "criacao", autorTipo: "cliente", autorNome: usuario.nome || "Cliente" });
       return novo;
     });
+    await this.avisarParceiro(agendamento, usuario);
     return comRegras(agendamento, "cliente");
+  }
+
+  /**
+   * Aviso no sininho do painel do parceiro (além do e-mail da fila). Fica fora da
+   * transação: se o aviso falhar, a reserva já gravada continua valendo.
+   */
+  async avisarParceiro(ag, usuario) {
+    if (!this.notificacoes?.notificarLoja) return;
+    try {
+      const [ano, mes, dia] = String(ag.data || "").split("-");
+      const quando = dia ? `${dia}/${mes}/${ano} às ${ag.hora}` : ag.hora;
+      await this.notificacoes.notificarLoja({
+        lojaId: ag.lojaId,
+        titulo: "Novo agendamento",
+        mensagem: `${usuario.nome || "Um cliente"} pediu ${ag.servicoNome || ag.servico?.nome || "um serviço"} para ${quando}. Confirme no painel.`,
+        tipo: "NOVO_AGENDAMENTO",
+      });
+    } catch (err) {
+      console.error("Não foi possível avisar o parceiro no painel:", err.message);
+    }
   }
 
   /** Lista do cliente ou do parceiro, já com reservas vencidas marcadas como expiradas. */

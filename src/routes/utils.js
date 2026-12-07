@@ -13,6 +13,7 @@ const controller = new ValidacaoController({
     consultarCnpj: geocode.consultarCnpjBrasilApi,
     geocodificar: geocode.consultarGeocodingNominatim,
     geocodificarReverso: geocode.consultarReverseGeocodingNominatim,
+    consultarCep: geocode.consultarCep,
   }),
   imagemService: new ImagemService({
     preparar: imagem.prepararImagemUpload,
@@ -24,6 +25,7 @@ const controller = new ValidacaoController({
 const router = express.Router();
 router.get("/validacoes/cpf/:cpf", limitarValidacoes, controller.cpf);
 router.get("/validacoes/cnpj/:cnpj", limitarValidacoes, controller.cnpj);
+router.get("/validacoes/cep/:cep", limitarValidacoes, controller.cep);
 router.get("/geocode", limitarValidacoes, controller.geocode);
 router.get("/geocode/reverso", limitarValidacoes, controller.geocodeReverso);
 router.post("/moderacao/imagem", limitarUploads, autenticarUpload, controller.moderarImagem);

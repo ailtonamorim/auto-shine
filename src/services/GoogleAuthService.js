@@ -27,22 +27,39 @@ class GoogleAuthService {
   }
 
   retornoSeguro(valor) {
-    return redirecionamentoSeguro(valor, "/index.html");
+    const destino = redirecionamentoSeguro(valor, "/servicos.html");
+    // Cliente que entra pela página inicial ou de login vai para Serviços.
+    return ["/", "/index.html", "/login.html", "/cadastro.html"].includes(destino.split("?")[0]) ? "/servicos.html" : destino;
   }
 
   /**
    * Cria ou vincula a conta e devolve { destino, token } (token ausente quando o acesso é negado).
+   * Parceiro: "Entrar com Google" só entra em conta que já existe; "Cadastrar com Google"
+   * cria a conta e exige o CNPJ informado antes. Um e-mail pertence a um só perfil.
    * O cliente volta para cadastro.html, que guarda o token no navegador.
    */
-  async concluir(perfilGoogle, { parceiro, returnTo }) {
+  async concluir(perfilGoogle, { parceiro, returnTo, modo = "login", cnpj = null }) {
     const next = encodeURIComponent(returnTo);
     if (parceiro) {
-      const dono = await this.obterContaGoogle(perfilGoogle, "dono");
+      let dono;
+      try {
+        dono = await this.obterContaGoogle(perfilGoogle, "dono", { criar: modo === "cadastro", cnpj });
+      } catch (err) {
+        const codigo = CODIGOS_PARCEIRO[err.codigoGoogle];
+        if (codigo) return { destino: `/cadastro-dono.html?auth=${codigo}` };
+        throw err;
+      }
       if (ContaAcesso.bloqueadaOuSuspensa(dono)) return { destino: "/cadastro-dono.html?auth=blocked" };
       const token = this.gerarTokenDono(dono);
       return { token, destino: `/cadastro-dono.html?auth=dono_google_success&token=${token}&next=${next}` };
     }
-    const usuario = await this.obterContaGoogle(perfilGoogle, "usuario");
+    let usuario;
+    try {
+      usuario = await this.obterContaGoogle(perfilGoogle, "usuario");
+    } catch (err) {
+      if (err.codigoGoogle === "EMAIL_DE_PARCEIRO") return { destino: "/cadastro.html?mode=login&auth=google_email_parceiro" };
+      throw err;
+    }
     if (ContaAcesso.bloqueadaOuSuspensa(usuario)) return { destino: "/cadastro.html?mode=login&auth=blocked" };
     const token = this.gerarTokenUsuario(usuario);
     const name = encodeURIComponent(usuario.nome);
@@ -50,5 +67,13 @@ class GoogleAuthService {
     return { token, destino: `/cadastro.html?mode=login&auth=success&provider=google&token=${encodeURIComponent(token)}&name=${name}&email=${email}&next=${next}` };
   }
 }
+
+/** Código do erro do login Google do parceiro → valor de ?auth= que a tela explica. */
+const CODIGOS_PARCEIRO = {
+  SEM_CONTA: "google_sem_conta",
+  EMAIL_DE_CLIENTE: "google_email_cliente",
+  CNPJ_INVALIDO: "google_cnpj",
+  CNPJ_EM_USO: "google_cnpj_em_uso",
+};
 
 module.exports = GoogleAuthService;

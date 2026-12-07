@@ -174,11 +174,40 @@
 
               <div class="partner-form-section">
                 <h3 class="partner-form-section-title">Localização</h3>
-                <p class="empty-copy partner-section-hint">Digite o endereço e clique em <strong>Localizar no mapa</strong> para seu lava jato aparecer no mapa do site.</p>
-                <div class="field">
-                  <label for="partner-address">Endereço completo</label>
-                  <input id="partner-address" name="address" type="text" required placeholder="Rua, número, bairro e cidade" />
+                <p class="empty-copy partner-section-hint">Digite o <strong>CEP</strong>: rua, bairro, cidade e estado são preenchidos e conferidos pelo CEP. Depois informe o número (ou quadra e lote) e clique em <strong>Localizar no mapa</strong>. Ou use <strong>Usar minha localização</strong>.</p>
+                <!-- Endereço completo montado a partir dos campos abaixo (é o que vai para o servidor). -->
+                <input id="partner-address" name="address" type="hidden" />
+                <div class="field-grid partner-address-grid">
+                  <div class="field">
+                    <label for="partner-cep">CEP</label>
+                    <input id="partner-cep" type="text" inputmode="numeric" maxlength="9" placeholder="00000-000" autocomplete="postal-code" />
+                  </div>
+                  <div class="field">
+                    <label for="partner-street">Rua / avenida</label>
+                    <input id="partner-street" type="text" maxlength="120" placeholder="Preenchida pelo CEP" autocomplete="address-line1" />
+                  </div>
                 </div>
+                <div class="field-grid partner-address-grid">
+                  <div class="field">
+                    <label for="partner-number">Número ou quadra e lote</label>
+                    <input id="partner-number" type="text" maxlength="40" placeholder="Ex.: 1500 ou Qd. 27 Lt. 09" />
+                  </div>
+                  <div class="field">
+                    <label for="partner-complement">Complemento <span class="field-hint">— opcional</span></label>
+                    <input id="partner-complement" type="text" maxlength="80" placeholder="Ex.: sala 2, galpão B" />
+                  </div>
+                </div>
+                <div class="field-grid partner-address-grid">
+                  <div class="field">
+                    <label for="partner-district">Bairro</label>
+                    <input id="partner-district" type="text" maxlength="80" placeholder="Preenchido pelo CEP" />
+                  </div>
+                  <div class="field">
+                    <label for="partner-city">Cidade / UF</label>
+                    <input id="partner-city" type="text" readonly placeholder="Preenchida pelo CEP" />
+                  </div>
+                </div>
+                <p id="partner-cep-feedback" class="empty-copy validation-msg" aria-live="polite"></p>
                 <div class="partner-form-actions">
                   <button id="partner-geocode-address" class="btn btn-secondary" type="button">Localizar no mapa</button>
                   <button id="partner-use-current-location" class="btn btn-ghost" type="button">Usar minha localização</button>
@@ -310,10 +339,11 @@
             <div class="wizard-panel hidden" data-wizard-panel="4">
               <div class="partner-form-section">
                 <h3 class="partner-form-section-title">Serviços oferecidos</h3>
-                <p class="empty-copy partner-section-hint">Adicione pelo menos um serviço. Use os atalhos abaixo para adicionar rapidamente os serviços mais comuns.</p>
+                <p class="empty-copy partner-section-hint">Adicione pelo menos um serviço. Crie o seu em "Criar serviço personalizado" (nome, preço e duração livres) ou use os atalhos dos serviços mais comuns.</p>
                 <div class="partner-quick-services">
                   <p class="partner-quick-label">Adicionar rapidamente:</p>
                   <div class="chip-list">
+                    <button type="button" class="chip chip-custom-service" id="add-partner-service-top">+ Criar serviço personalizado</button>
                     <button type="button" class="chip" data-quick-service="Lavagem Simples|25|45 min|Lavagem externa rápida do veículo">+ Lavagem simples</button>
                     <button type="button" class="chip" data-quick-service="Lavagem Completa|55|1h30|Lavagem interna e externa completa">+ Lavagem Completa</button>
                     <button type="button" class="chip" data-quick-service="Polimento|150|3h|Polimento e lustro na pintura">+ Polimento</button>

@@ -1768,3 +1768,13 @@ html[data-theme="light"] .owned-service-info strong,
 html[data-theme="light"] .partner-inline-service-editor h4 {
   color: var(--text);
 }
+
+/* Horário a partir do encerramento: não serve como início de atendimento. */
+.time-chip.is-after-close:not(.is-selected) { opacity: 0.35; cursor: not-allowed; }
+.time-chip.is-after-close.is-selected { border-color: #e74c3c; color: #e74c3c; }
+
+.chip.chip-custom-service { border-style: dashed; font-weight: 700; }
+
+/* Endereço do lava jato em campos (CEP, rua, número, bairro, cidade). */
+.partner-address-grid { margin-bottom: 4px; }
+#partner-city[readonly] { opacity: 0.85; cursor: not-allowed; }

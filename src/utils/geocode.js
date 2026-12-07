@@ -87,7 +87,38 @@ async function consultarReverseGeocodingNominatim(latitude, longitude) {
   const resposta = await fetch(url, { headers: { "User-Agent": geocodingUserAgent, "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.6" } });
   if (!resposta.ok) throw new Error(`Nominatim respondeu ${resposta.status}`);
   const dados = await resposta.json();
-  return { endereco: dados.display_name || "", latitude, longitude };
+  const a = dados.address || {};
+  const uf = String(a["ISO3166-2-lvl4"] || "").replace(/^BR-/, "");
+  return {
+    endereco: dados.display_name || "", latitude, longitude,
+    // Partes do endereço para preencher os campos do formulário do parceiro.
+    partes: {
+      cep: String(a.postcode || "").replace(/\D/g, "").slice(0, 8),
+      rua: a.road || a.pedestrian || a.residential || "",
+      numero: a.house_number || "",
+      bairro: a.suburb || a.neighbourhood || a.quarter || a.city_district || "",
+      cidade: a.city || a.town || a.village || a.municipality || "",
+      uf: /^[A-Z]{2}$/.test(uf) ? uf : "",
+    },
+  };
 }
 
-module.exports = { consultarCpfSerpro, consultarCnpjBrasilApi, consultarGeocodingNominatim, consultarReverseGeocodingNominatim };
+/** CEP pela BrasilAPI (rua, bairro, cidade, UF e, quando houver, coordenadas). */
+async function consultarCep(cep) {
+  const resposta = await fetch(`https://brasilapi.com.br/api/cep/v2/${cep}`, {
+    headers: { "User-Agent": geocodingUserAgent, Accept: "application/json" },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (resposta.status === 404) return null;
+  if (!resposta.ok) throw new Error(`BrasilAPI respondeu ${resposta.status}`);
+  const d = await resposta.json();
+  const coordenadas = d.location?.coordinates || {};
+  const latitude = Number(coordenadas.latitude), longitude = Number(coordenadas.longitude);
+  return {
+    cep: String(d.cep || cep).replace(/\D/g, ""), rua: d.street || "", bairro: d.neighborhood || "",
+    cidade: d.city || "", uf: d.state || "",
+    ...(coordenadasValidas(latitude, longitude) ? { latitude, longitude } : {}),
+  };
+}
+
+module.exports = { consultarCpfSerpro, consultarCnpjBrasilApi, consultarGeocodingNominatim, consultarReverseGeocodingNominatim, consultarCep };
