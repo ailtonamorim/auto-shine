@@ -274,3 +274,17 @@ test('mensagens: links usam APP_URL, propósitos separados e nome escapado',asyn
   for(const [key,val] of Object.entries({EMAIL_USER:env.user,EMAIL_PASS:env.pass,APP_URL:env.url})) {if(val===undefined)delete process.env[key];else process.env[key]=val;}
  }
 });
+
+test('admin: não troca e-mail de cliente para um e-mail de empresa',async()=>{
+ const AdminContaService=require('../src/services/admin/AdminContaService');
+ const cliente={id:1,nome:'Cli',email:'cli@example.test',cpf:null,telefone:null};
+ let salvo=null;
+ const svc=new AdminContaService({
+  usuarios:{buscarPorId:async()=>cliente,buscarPorEmail:async()=>null,buscarPrimeiro:async()=>null,atualizar:async(id,data)=>(salvo=data)},
+  donos:{buscarPorEmail:async e=>e==='empresa@example.test'?{id:7}:null},
+ });
+ await assert.rejects(svc.atualizarUsuario(1,{email:'Empresa@Example.test'}),e=>e.status===409||e.statusCode===409);
+ assert.equal(salvo,null);
+ await svc.atualizarUsuario(1,{email:'novo@example.test'});
+ assert.equal(salvo.email,'novo@example.test');
+});

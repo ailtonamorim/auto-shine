@@ -89,6 +89,10 @@ class AdminContaService {
     if (email !== atual.email) {
       const existente = await this.usuarios.buscarPorEmail(email);
       if (existente && existente.id !== id) throw new HttpError(409, "Este email ja pertence a outro usuario.");
+      // Um e-mail pertence a um só perfil: não pode ser de cliente e de empresa ao mesmo tempo.
+      if (this.donos && await this.donos.buscarPorEmail(email)) {
+        throw new HttpError(409, "Este e-mail ja esta cadastrado como conta de empresa.");
+      }
     }
     if (cpf && cpfAlterado) {
       const existente = await this.usuarios.buscarPrimeiro({ cpf });
