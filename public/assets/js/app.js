@@ -288,8 +288,8 @@ function showToast(message, type = "info", options = {}) {
     <div class="app-toast-content" role="${type === "error" ? "alert" : "status"}" aria-atomic="true">
       <strong>${toastLabels[type]}</strong><span>${escapeHtml(text)}</span>
     </div><button type="button" aria-label="Fechar aviso: ${toastLabels[type]}">&times;</button>`;
-  // Erros ficam disponíveis até o fechamento; duration: 0 também é persistente.
-  let remaining = options.duration ?? (type === "error" ? 0 : type === "warning" ? 8000 : 5000);
+  // Todo aviso fica 10 s na tela (pausa com o mouse em cima ou foco); duration: 0 deixa fixo.
+  let remaining = options.duration ?? 10000;
   if (!Number.isFinite(remaining) || remaining < 0) remaining = 0;
   let timer = null;
   let started = 0;

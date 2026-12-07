@@ -22,21 +22,24 @@ test('mensagem repetida é única e a pilha tem no máximo três avisos', () => 
   assert.equal(e.document.querySelector('[data-toast-root]').children.length, 3);
   assert.equal(a.isConnected, true);
 });
-test('erro e duration zero permanecem; sucesso fecha após cinco segundos', () => {
+test('todo aviso (erro ou sucesso) fica 10 segundos; duration zero permanece', () => {
   const e = environment();
   const error = e.run('notify("erro", "error")'), fixed = e.run('notify("fixo", "info", {duration: 0})'), success = e.run('notify("ok", "success")');
-  e.tick(5001);
-  assert.equal(success.isConnected, false);
+  e.tick(9990);
   assert.equal(error.isConnected, true);
+  assert.equal(success.isConnected, true);
+  e.tick(20);
+  assert.equal(success.isConnected, false);
+  assert.equal(error.isConnected, false);
   assert.equal(fixed.isConnected, true);
-  error.querySelector('button').emit('click'); assert.equal(error.isConnected, false);
+  fixed.querySelector('button').emit('click'); assert.equal(fixed.isConnected, false);
 });
 test('pausa por ponteiro e foco preserva o tempo restante', () => {
   const e = environment(); const toast = e.run('notify("leitura", "success")');
   e.tick(2000); toast.emit('pointerenter'); e.tick(20000);
   toast.emit('focusin'); toast.emit('pointerleave'); e.tick(20000);
   assert.equal(toast.isConnected, true);
-  toast.emit('focusout', { relatedTarget: e.document.body }); e.tick(2999);
+  toast.emit('focusout', { relatedTarget: e.document.body }); e.tick(7999);
   assert.equal(toast.isConnected, true); e.tick(2); assert.equal(toast.isConnected, false);
 });
 test('uma confirmação não aceita a segunda solicitação concorrente', async () => {
