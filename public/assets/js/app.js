@@ -2245,7 +2245,9 @@ async function initPartnerPage() {
       if (busca && busca.value) { busca.value = ""; busca.dispatchEvent(new Event("input")); }
       if (ref && !bookingsList?.querySelector(`[data-booking-card="${CSS.escape(ref)}"]`)) await renderReceivedBookings().catch(() => {});
       const card = ref ? await esperarItem(`[data-booking-card="${CSS.escape(ref)}"]`, bookingsList || document) : null;
-      if (!destacarItem(card)) notify("Este agendamento não está mais na lista.", "info");
+      // Avisos antigos não guardam o agendamento: abrem só a lista.
+      if (ref && !destacarItem(card)) notify("Este agendamento não está mais na lista.", "info");
+      if (!ref) bookingsList?.scrollIntoView({ behavior: "smooth", block: "start" });
       return;
     }
 
