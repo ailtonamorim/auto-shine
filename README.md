@@ -4,6 +4,7 @@ Marketplace de lava-jatos e estética automotiva. O cliente encontra lojas, comp
 
 - Site publicado: https://auto-shine-jepz.onrender.com
 - Site e servidor: esta pasta. App de celular do cliente: [`app/`](app/).
+- Documentação completa (API, banco, regras, segurança, deploy, testes): [`docs/`](docs/README.md).
 
 ## Tecnologias
 
@@ -94,7 +95,7 @@ rota (routes/) → controller (controllers/) → service (services/) → reposit
 | `prisma/` | Schema, migrations, seed e scripts de demonstração. |
 | `scripts/` | Utilitários de linha de comando (`check.js`, `database-admin.js`, migrações de dados). |
 | `tests/` | Testes automatizados (`node --test`). |
-| `docs/` | Documentação e anotações de integração do grupo. |
+| `docs/` | Documentação técnica ([índice](docs/README.md)); anotações antigas do grupo em `docs/historico/`. |
 | `app/` | Aplicativo de celular (Expo/React Native). |
 
 Princípios aplicados:
@@ -170,7 +171,7 @@ npm run check
 npm test
 ```
 
-São 271 testes em 15 arquivos. Os testes `*-postgres.test.js` só rodam com um PostgreSQL de teste configurado.
+Os testes ficam em `tests/` (18 arquivos); cada área tem seu comando `npm run test:<área>`. Os testes `*-postgres.test.js` só rodam com `AGENDA_TEST_DATABASE_URL` apontando para um banco de teste. Detalhes em [docs/08-testes.md](docs/08-testes.md).
 
 Os logins emitem JWTs com papel explícito e os gravam também em cookie HttpOnly, para que o servidor valide o acesso às páginas de cliente, parceiro e administração. As rotas do marketplace redirecionam sessões de parceiro e admin ao portal correspondente.
 
@@ -271,7 +272,7 @@ Para consultar falhas: `SELECT tipo, destinatario_email, tentativas, ultima_falh
 ## Segurança
 
 - Senhas com bcrypt; sessão em JWT com cookie HttpOnly.
-- Dados sensíveis criptografados no banco, com chaves rotacionáveis.
+- Criptografia AES-256-GCM com chaves rotacionáveis disponível em `src/utils/crypto.js`; hoje os cadastros novos gravam e-mail, CPF, telefone e CNPJ em texto (ver [docs/06-seguranca.md](docs/06-seguranca.md#dados-sensíveis-no-banco)).
 - Limite de tentativas nas rotas de login, cadastro, recuperação de senha e validações.
 - Cabeçalhos de segurança em todas as respostas; o servidor serve só as páginas HTML públicas e a pasta `assets`.
 - Cada rota confere o papel (cliente, parceiro ou admin) e se o recurso pertence a quem pede.
