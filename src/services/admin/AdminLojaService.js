@@ -23,8 +23,9 @@ class AdminLojaService {
    * @param {object} deps.relatorios RelatorioAdminRepository
    * @param {Function} deps.bloquearAgenda trava a agenda da loja dentro da transação
    */
-  constructor({ lojas, donos, servicos, relatorios, bloquearAgenda }) {
+  constructor({ lojas, donos, servicos, relatorios, notificacoes, bloquearAgenda }) {
     this.lojas = lojas;
+    this.notificacoes = notificacoes;
     this.donos = donos;
     this.servicos = servicos;
     this.relatorios = relatorios;
@@ -171,7 +172,19 @@ class AdminLojaService {
 
   async aprovar(id) {
     if (!idValido(id)) throw new HttpError(400, "ID invalido.");
-    return this.lojas.atualizar(id, { statusAprovacao: "aprovada" });
+    const loja = await this.lojas.atualizar(id, { statusAprovacao: "aprovada" });
+    // Avisa o parceiro no sininho do painel. Falha no aviso não desfaz a aprovação.
+    try {
+      await this.notificacoes?.notificarLoja({
+        lojaId: loja.id,
+        titulo: "Loja aprovada",
+        mensagem: `${loja.nome} foi aprovada pela administração e já aparece para os clientes.`,
+        tipo: "LOJA_APROVADA",
+      });
+    } catch (err) {
+      console.error("Não foi possível avisar o parceiro da aprovação:", err.message);
+    }
+    return loja;
   }
 
   /** Tira a loja da vitrine por 30 dias sem bloqueá-la. */

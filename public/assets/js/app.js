@@ -2834,6 +2834,29 @@ async function initPartnerPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  /**
+   * A aprovação (ou bloqueio) é feita pelo admin em outro navegador: a cada 30 s e ao voltar
+   * para a aba, confere a situação das lojas e redesenha só se ela mudou.
+   */
+  const situacaoDasLojas = (lojas) => lojas.map((l) => `${l.id}:${l.statusAprovacao}:${l.bloqueado}:${l.inativoAte || ""}`).join("|");
+  let conferindoLojas = false;
+  async function conferirSituacaoDasLojas() {
+    if (conferindoLojas || document.visibilityState !== "visible" || !getDonoToken() || !shopsLoaded) return;
+    conferindoLojas = true;
+    try {
+      const res = await donoFetch("/api/lojas/minhas");
+      if (!res.ok) return;
+      const { lojas = [] } = await res.json();
+      if (situacaoDasLojas(lojas) === situacaoDasLojas(cachedShops)) return;
+      const aprovadasAgora = lojas.filter((l) => l.statusAprovacao === "aprovada" && cachedShops.some((c) => c.id === l.id && c.statusAprovacao === "pendente"));
+      await renderOwnedShops();
+      aprovadasAgora.forEach((l) => notify(`${l.nome} foi aprovada e já aparece para os clientes.`, "success"));
+      loadPartnerNotifications().catch?.(() => {});
+    } catch {} finally { conferindoLojas = false; }
+  }
+  setInterval(conferirSituacaoDasLojas, 30000);
+  document.addEventListener("visibilitychange", conferirSituacaoDasLojas);
+
   async function renderOwnedShops() {
     try {
       const res = await donoFetch("/api/lojas/minhas");
