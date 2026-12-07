@@ -1,6 +1,15 @@
 const { identificarAcao, limparDetalhes, identificarAtor } = require("../utils/auditoria");
 
 /**
+ * IP de quem fez o pedido. No Render o pedido passa pela Cloudflare e por proxies internos,
+ * então req.ip traz o endereço do proxy; a Cloudflare informa o IP real em cf-connecting-ip.
+ */
+function ipDoCliente(req) {
+  const cabecalho = (nome) => String(req.headers[nome] || "").split(",")[0].trim();
+  return (cabecalho("cf-connecting-ip") || cabecalho("true-client-ip") || cabecalho("x-forwarded-for") || req.ip || "").slice(0, 64) || null;
+}
+
+/**
  * Registra na trilha de auditoria cada ação feita no sistema (toda escrita na API, os logins,
  * as saídas e as consultas do admin a dados pessoais). O registro é feito depois da resposta
  * e nunca a atrasa nem a impede: se a gravação falhar, só fica um aviso no log do servidor.
@@ -28,14 +37,19 @@ function criarAuditoria({ auditoria, log = console }) {
       if (!sucesso && corpoResposta?.error) detalhes.erro = String(corpoResposta.error).slice(0, 300);
       if (!acao.entidadeId && Number.isInteger(corpoResposta?.id)) acao.entidadeId = corpoResposta.id;
 
+      const ator = identificarAtor(req, res, corpoResposta);
+      // Login e cadastro: o item é a própria conta que entrou.
+      if (!acao.entidadeId && ator.atorId && ((acao.entidade === "Usuario" && ator.perfil === "cliente") || (acao.entidade === "Dono" && ator.perfil === "parceiro"))) {
+        acao.entidadeId = ator.atorId;
+      }
       const registro = {
-        ...identificarAtor(req, res, corpoResposta),
+        ...ator,
         ...acao,
         metodo: req.method,
         rota: rota.slice(0, 300),
         status: res.statusCode,
         sucesso,
-        ip: req.ip || null,
+        ip: ipDoCliente(req),
         userAgent: String(req.headers["user-agent"] || "").slice(0, 300) || null,
         detalhes: Object.keys(detalhes).length ? detalhes : undefined,
       };
@@ -47,4 +61,4 @@ function criarAuditoria({ auditoria, log = console }) {
   };
 }
 
-module.exports = { criarAuditoria };
+module.exports = { criarAuditoria, ipDoCliente };

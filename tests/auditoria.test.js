@@ -8,7 +8,7 @@ process.env.JWT_SECRET = 'chave-local-exclusiva-dos-testes';
 const { gerarTokenUsuario, gerarTokenDono } = require('../src/utils/tokens');
 const { setAuthCookie } = require('../src/middlewares/auth');
 const { identificarAcao, limparDetalhes } = require('../src/utils/auditoria');
-const { criarAuditoria } = require('../src/middlewares/auditoria');
+const { criarAuditoria, ipDoCliente } = require('../src/middlewares/auditoria');
 const AdminAuditoriaService = require('../src/services/admin/AdminAuditoriaService');
 const { limparAuditoria } = require('../src/services/limpeza-auditoria');
 
@@ -81,6 +81,7 @@ test('login do cliente: registra quem entrou (pelo token) e a falha fica anônim
     assert.equal(falha.detalhes.erro, 'E-mail ou senha incorretos.');
     assert.deepEqual([ok.perfil, ok.atorId, ok.atorNome, ok.sucesso], ['cliente', 9, 'Cliente Demo', true]);
     assert.equal(ok.userAgent, 'teste');
+    assert.deepEqual([ok.entidade, ok.entidadeId], ['Usuario', 9]);
   } finally { fechar(); }
 });
 
@@ -141,4 +142,10 @@ test('limpeza remove só registros mais antigos que o prazo (padrão 180 dias)',
   const agora = Date.parse('2026-12-07T12:00:00Z');
   await limparAuditoria({ removerAnterioresA: async (d) => { limite = d; return { count: 0 }; } }, agora);
   assert.equal(limite.toISOString(), new Date(agora - 180 * 864e5).toISOString());
+});
+
+test('IP real do usuário atrás da Cloudflare e dos proxies do Render', () => {
+  assert.equal(ipDoCliente({ headers: { 'cf-connecting-ip': '177.10.20.30', 'x-forwarded-for': '177.10.20.30, 10.0.0.1' }, ip: '10.196.52.129' }), '177.10.20.30');
+  assert.equal(ipDoCliente({ headers: { 'x-forwarded-for': '200.1.2.3, 10.0.0.1' }, ip: '10.0.0.1' }), '200.1.2.3');
+  assert.equal(ipDoCliente({ headers: {}, ip: '127.0.0.1' }), '127.0.0.1');
 });
