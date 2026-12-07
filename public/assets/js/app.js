@@ -261,8 +261,9 @@ function ensureToastRoot() {
  * e é reaberta como popover, para ficar na camada superior.
  */
 function trazerAvisosParaFrente(root) {
-  const janela = [...document.querySelectorAll("dialog[open]")].pop() || document.body;
-  if (root.parentElement !== janela) janela.appendChild(root);
+  const abertas = typeof document.querySelectorAll === "function" ? [...document.querySelectorAll("dialog[open]")] : [];
+  const janela = abertas.pop() || document.body;
+  if (janela && root.parentElement !== janela) janela.appendChild(root);
   if (typeof root.showPopover !== "function") return;
   try {
     if (root.matches(":popover-open")) root.hidePopover();
