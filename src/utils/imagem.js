@@ -219,4 +219,37 @@ async function salvarImagemUpload({ imagem, nomeArquivo = "imagem", escopo = "ge
   return { url: `assets/uploads/${nomeFinal}`, moderacao };
 }
 
-module.exports = { normalizarNomeArquivoExterno, prepararImagemUpload, moderarImagemUpload, exigirImagemPermitida, salvarImagemUpload, interpretarRespostaSightengine };
+// Imagens que já passaram pelo upload moderado do sistema (ou que vêm com o próprio site).
+const prefixoCloudinary = process.env.CLOUDINARY_CLOUD_NAME
+  ? `https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME}/image/upload/`
+  : null;
+
+function imagemDoSistema(valor) {
+  const url = String(valor || "").trim();
+  if (!url || url.includes("..") || url.includes("\\")) return false;
+  if (/^\/?assets\/(img|uploads)\/[a-z0-9._\/-]+\.(svg|png|jpe?g|webp)$/i.test(url)) return true;
+  return Boolean(prefixoCloudinary) && url.startsWith(prefixoCloudinary) && url.includes("/autoshine/");
+}
+
+/**
+ * Toda imagem enviada passa pela moderação de conteúdo:
+ * - imagem nova em base64 (data:image/...) é moderada e gravada; devolve a URL gravada;
+ * - imagem já enviada pelo upload do sistema (que modera) é aceita;
+ * - imagem que já estava salva (anteriores) continua aceita, para não travar a edição;
+ * - link externo é recusado, porque não passou pela moderação.
+ */
+async function imagemModerada(valor, { anteriores = [], escopo = "geral", nomeArquivo = "imagem" } = {}) {
+  const url = String(valor || "").trim();
+  if (!url) return "";
+  if (anteriores.filter(Boolean).includes(url) || imagemDoSistema(url)) return url;
+  if (/^data:image\//i.test(url)) return (await salvarImagemUpload({ imagem: url, nomeArquivo, escopo })).url;
+  throw criarErroHttp("Envie a imagem pelo botão de upload: links externos não passam pela moderação de conteúdo.", 400);
+}
+
+/** Anexo recebido como arquivo (PNG/JPG): modera antes de gravar. */
+async function exigirArquivoImagemPermitido({ buffer, mimetype, originalname }) {
+  const dataUrl = `data:${mimetype};base64,${Buffer.from(buffer).toString("base64")}`;
+  return exigirImagemPermitida(prepararImagemUpload({ imagem: dataUrl, nomeArquivo: originalname || "anexo", escopo: "denuncia" }));
+}
+
+module.exports = { normalizarNomeArquivoExterno, prepararImagemUpload, moderarImagemUpload, exigirImagemPermitida, salvarImagemUpload, interpretarRespostaSightengine, imagemDoSistema, imagemModerada, exigirArquivoImagemPermitido };

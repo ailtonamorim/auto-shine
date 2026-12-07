@@ -1,9 +1,11 @@
 const HttpError = require("../core/HttpError");
 const { fotoAvaliacaoValida } = require("../utils/validators");
+const { imagemModerada: imagemModeradaPadrao } = require("../utils/imagem");
 
 /** Regras das avaliações feitas pelos clientes. */
 class AvaliacaoService {
-  constructor({ avaliacoes, lojas, agendamentos, notificacoes }) {
+  constructor({ avaliacoes, lojas, agendamentos, notificacoes, imagemModerada = imagemModeradaPadrao }) {
+    this.imagemModerada = imagemModerada;
     this.avaliacoes = avaliacoes;
     this.notificacoes = notificacoes;
     this.lojas = lojas;
@@ -31,11 +33,13 @@ class AvaliacaoService {
       { orderBy: { createdAt: "desc" }, select: { id: true } },
     );
     if (!agendamentoFinalizado) throw new HttpError(403, "Voce so pode avaliar depois de ter um agendamento finalizado nesta loja.");
+    // A foto passa pela moderação de conteúdo e é gravada como arquivo (não fica em base64 no banco).
+    const fotoModerada = fotoUrl ? await this.imagemModerada(fotoUrl, { escopo: "avaliacao", nomeArquivo: "avaliacao" }) : null;
     const avaliacao = await this.avaliacoes.criar({
       lojaId: Number(lojaId),
       nota: Number(nota),
       comentario: String(comentario || "").trim(),
-      fotoUrl: fotoUrl || null,
+      fotoUrl: fotoModerada || null,
       nomeCliente: String(nomeCliente || "").trim() || null,
       usuarioId,
       agendamentoId: agendamentoFinalizado.id,

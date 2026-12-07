@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const fs = require("fs/promises");
 const path = require("path");
 const HttpError = require("../core/HttpError");
+const { exigirArquivoImagemPermitido } = require("../utils/imagem");
 
 const ASSINATURA_PNG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const anexoSelect = { anexosResposta: true };
@@ -24,7 +25,8 @@ function anexosDa(denuncia) {
 
 /** Defesa do parceiro contra uma denúncia, com anexos em disco. */
 class DefesaDenunciaService {
-  constructor({ denuncias, notificacoes, pastaUploads }) {
+  constructor({ denuncias, notificacoes, pastaUploads, moderarAnexo = exigirArquivoImagemPermitido }) {
+    this.moderarAnexo = moderarAnexo;
     this.denuncias = denuncias;
     this.notificacoes = notificacoes;
     this.pastaUploads = pastaUploads;
@@ -43,6 +45,10 @@ class DefesaDenunciaService {
 
     const extensoes = arquivos.map(extensaoDoArquivo);
     if (extensoes.some((extensao) => !extensao)) throw new HttpError(400, "Um dos arquivos não corresponde a PNG, JPG ou PDF válido.");
+    // Anexos de imagem passam pela moderação de conteúdo antes de serem gravados.
+    for (const [index, file] of arquivos.entries()) {
+      if (extensoes[index] !== ".pdf") await this.moderarAnexo(file);
+    }
 
     const gravados = [];
     try {

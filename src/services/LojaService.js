@@ -1,5 +1,6 @@
 const HttpError = require("../core/HttpError");
-const { coordenadasValidas, imagemLojaValida, serializarFotosAdicionais, serializarListaTexto } = require("../utils/validators");
+const { coordenadasValidas, imagemLojaValida, serializarFotosAdicionais, serializarListaTexto, normalizarListaTexto } = require("../utils/validators");
+const { imagemModerada: imagemModeradaPadrao } = require("../utils/imagem");
 const { serializarAgendaDias, serializarAgendaHorarios, configuracaoAgenda } = require("../utils/agenda");
 const { snapshotServico, precoEmCentavos } = require("../utils/agendamento-snapshot");
 const { erro } = require("../utils/agendamento-edicao");
@@ -40,7 +41,8 @@ class LojaService {
    * @param {object} deps.agenda funções de agenda (montarDisponibilidadeLoja, comAgendaBloqueada)
    * @param {Function} deps.excluirLoja remove a loja e os dados ligados a ela
    */
-  constructor({ lojas, servicos, agendamentos, agenda, excluirLoja }) {
+  constructor({ lojas, servicos, agendamentos, agenda, excluirLoja, imagemModerada = imagemModeradaPadrao }) {
+    this.imagemModerada = imagemModerada;
     this.lojas = lojas;
     this.servicos = servicos;
     this.agendamentos = agendamentos;
@@ -80,8 +82,26 @@ class LojaService {
     return this.agenda.montarDisponibilidadeLoja({ loja, data: String(data || ""), duracaoMinutos });
   }
 
+  /**
+   * Foto, capa e fotos adicionais passam pela moderação de conteúdo.
+   * As que já estavam salvas na loja continuam aceitas, para não travar a edição.
+   */
+  async fotosModeradas(corpo = {}, atual = null) {
+    const anteriores = atual ? [atual.fotoUrl, atual.capaUrl, ...normalizarListaTexto(atual.fotosAdicionais)] : [];
+    const moderar = (valor) => this.imagemModerada(valor, { anteriores, escopo: "loja" });
+    const resultado = { ...corpo };
+    if (corpo.fotoUrl !== undefined && corpo.fotoUrl !== null) resultado.fotoUrl = await moderar(corpo.fotoUrl);
+    if (corpo.capaUrl) resultado.capaUrl = await moderar(corpo.capaUrl);
+    if (corpo.fotosAdicionais !== undefined) {
+      resultado.fotosAdicionais = [];
+      for (const foto of normalizarListaTexto(corpo.fotosAdicionais).slice(0, 6)) resultado.fotosAdicionais.push(await moderar(foto));
+    }
+    return resultado;
+  }
+
   /** Nova loja entra como "pendente" até o admin aprovar. */
-  async criar(donoId, corpo) {
+  async criar(donoId, corpoRecebido) {
+    const corpo = await this.fotosModeradas(corpoRecebido);
     const { nome, descricao, endereco, latitude, longitude, precoMedio, categoria, fotoUrl, capaUrl, servicos, agendaDias, agendaHorarios, fotosAdicionais, formasPagamento, politicaCancelamento } = corpo;
     if (!nome || !descricao || !endereco || !fotoUrl) throw new HttpError(400, "Preencha todos os campos obrigatórios.");
     const latitudeNum = Number(latitude);
@@ -107,8 +127,12 @@ class LojaService {
   }
 
   /** Atualiza com a agenda da loja travada, para não conflitar com reservas em andamento. */
-  async atualizar(donoId, id, corpo) {
+  async atualizar(donoId, id, corpoRecebido) {
     if (!id) throw new HttpError(400, "ID invalido.");
+    // Modera antes de travar a agenda: a consulta à moderação pode levar alguns segundos.
+    const atual = await this.lojas.buscarDoDono(id, donoId);
+    if (!atual) throw erro(404, "Loja não encontrada ou sem permissão.");
+    const corpo = await this.fotosModeradas(corpoRecebido, atual);
     return this.agenda.comAgendaBloqueada(id, async (tx) => {
       const loja = await this.lojas.buscarDoDono(id, donoId, tx);
       if (!loja) throw erro(404, "Loja não encontrada ou sem permissão.");
