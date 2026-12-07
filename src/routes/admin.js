@@ -22,6 +22,9 @@ const AdminLojaController = require("../controllers/admin/AdminLojaController");
 const AdminContaController = require("../controllers/admin/AdminContaController");
 const AdminAgendamentoController = require("../controllers/admin/AdminAgendamentoController");
 const AdminModeracaoController = require("../controllers/admin/AdminModeracaoController");
+const AdminAuditoriaService = require("../services/admin/AdminAuditoriaService");
+const AdminAuditoriaController = require("../controllers/admin/AdminAuditoriaController");
+const AuditoriaRepository = require("../repositories/AuditoriaRepository");
 
 // Comissão simulada da plataforma (relatórios do dashboard).
 const comissaoPercent = process.env.PLATFORM_COMMISSION_RATE_PERCENT === undefined ? 10 : Number(process.env.PLATFORM_COMMISSION_RATE_PERCENT);
@@ -44,10 +47,16 @@ const moderacao = new AdminModeracaoController({
   defesaService: new DefesaDenunciaService({ ...repos, pastaUploads: paths.uploadsDenuncias }),
 });
 
+const auditoria = new AdminAuditoriaController(new AdminAuditoriaService({ auditoria: new AuditoriaRepository(prisma) }));
+
 const router = express.Router();
 router.post("/login", limitarAuth, admin.entrar);
 router.use(autenticarAdmin);
 router.get("/dashboard", admin.dashboard);
+
+// Auditoria (somente leitura: não há rota para alterar ou apagar registros)
+router.get("/auditoria", auditoria.listar);
+router.get("/auditoria/acoes", auditoria.acoes);
 
 // Lojas
 router.get(["/lojas", "/stores"], lojas.listar);

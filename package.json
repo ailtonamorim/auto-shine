@@ -27,7 +27,8 @@
     "test:notificacoes:postgres": "node --test tests/notificacoes-postgres.test.js",
     "test:sessao": "node --test tests/sessao-por-perfil.test.js",
     "test:reinicio": "node --test tests/reinicio-servidor.test.js",
-    "test:moderacao": "node --test tests/moderacao-imagem.test.js"
+    "test:moderacao": "node --test tests/moderacao-imagem.test.js",
+    "test:auditoria": "node --test tests/auditoria.test.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"

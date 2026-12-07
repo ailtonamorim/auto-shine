@@ -6632,6 +6632,7 @@ function adminFetch(path, options = {}) {
  */
 function iniciarBuscaAdmin() {
   document.querySelectorAll("[data-admin-section]").forEach((secao) => {
+    if (secao.hasAttribute("data-sem-busca")) return; // aba com filtros próprios no servidor (Auditoria)
     const tabela = secao.querySelector(".admin-table");
     const rankings = [...secao.querySelectorAll(".admin-ranking-list")];
     if (!tabela && !rankings.length) return;
@@ -6701,8 +6702,94 @@ function iniciarBuscaAdmin() {
   });
 }
 
+/**
+ * Aba "Auditoria" do admin: lista a trilha de ações com filtros e paginação feitos no servidor.
+ * Carrega ao abrir a aba e a cada filtro; os registros são só para leitura.
+ */
+function iniciarAuditoriaAdmin() {
+  const secao = document.querySelector('[data-admin-section="auditoria"]');
+  if (!secao) return;
+  const form = document.getElementById("admin-audit-filters");
+  const tbody = document.getElementById("admin-audit-tbody");
+  const vazio = document.getElementById("admin-audit-empty");
+  const contador = document.getElementById("admin-audit-count");
+  const rotuloPagina = document.getElementById("admin-audit-page");
+  const selectAcao = document.getElementById("admin-audit-acao");
+  const botoesPagina = secao.querySelectorAll("[data-audit-page]");
+  const PERFIS = { cliente: "Cliente", parceiro: "Parceiro", admin: "Admin", anonimo: "Sem login" };
+  const ENTIDADES = { Usuario: "Cliente", Dono: "Parceiro", Loja: "Loja", ServicoLoja: "Serviço", Agendamento: "Agendamento", Avaliacao: "Avaliação", Denuncia: "Denúncia", Notificacao: "Notificação", EnderecoUsuario: "Endereço" };
+  let pagina = 1;
+  let paginas = 1;
+  let acoesCarregadas = false;
+
+  const quando = (iso) => new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(iso));
+
+  function linha(r) {
+    const quem = r.perfil === "anonimo"
+      ? '<span class="empty-copy">Sem login</span>'
+      : `${escapeHtml(r.atorNome || PERFIS[r.perfil])}${r.atorId ? ` <span class="empty-copy">#${escapeHtml(r.atorId)}</span>` : ""}<br><span class="admin-audit-perfil admin-audit-perfil-${escapeHtml(r.perfil)}">${escapeHtml(PERFIS[r.perfil] || r.perfil)}</span>`;
+    const item = r.entidade ? `${escapeHtml(ENTIDADES[r.entidade] || r.entidade)}${r.entidadeId ? ` #${escapeHtml(r.entidadeId)}` : ""}` : "—";
+    const resultado = r.sucesso
+      ? '<span class="admin-status admin-status-active">Sucesso</span>'
+      : `<span class="admin-status admin-status-blocked">Falha (${escapeHtml(r.status)})</span>`;
+    const detalhes = { rota: `${r.metodo} ${r.rota}`, ...(r.detalhes || {}), ...(r.userAgent ? { navegador: r.userAgent } : {}) };
+    return `<tr>
+      <td>${escapeHtml(quando(r.createdAt))}</td>
+      <td>${quem}</td>
+      <td>${escapeHtml(r.acao)}</td>
+      <td>${item}</td>
+      <td>${resultado}</td>
+      <td>${escapeHtml(r.ip || "—")}</td>
+      <td><details class="admin-audit-details"><summary>Ver</summary><pre>${escapeHtml(JSON.stringify(detalhes, null, 2))}</pre></details></td>
+    </tr>`;
+  }
+
+  async function carregarAcoes() {
+    if (acoesCarregadas) return;
+    try {
+      const res = await adminFetch("/api/admin/auditoria/acoes");
+      if (!res.ok) return;
+      const { acoes = [] } = await res.json();
+      selectAcao.insertAdjacentHTML("beforeend", acoes.map((a) => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join(""));
+      acoesCarregadas = true;
+    } catch { /* o filtro de ação fica só com "Todas" */ }
+  }
+
+  async function carregar() {
+    const params = new URLSearchParams();
+    new FormData(form).forEach((valor, chave) => { if (String(valor).trim()) params.set(chave, String(valor).trim()); });
+    params.set("pagina", String(pagina));
+    tbody.innerHTML = '<tr><td colspan="7" class="empty-copy">Carregando…</td></tr>';
+    vazio.classList.add("hidden");
+    try {
+      const res = await adminFetch(`/api/admin/auditoria?${params}`);
+      const dados = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(dados.error || "Não foi possível carregar a auditoria.");
+      paginas = dados.paginas || 1;
+      tbody.innerHTML = (dados.registros || []).map(linha).join("");
+      vazio.classList.toggle("hidden", Boolean(dados.registros?.length));
+      contador.textContent = `${dados.total} registro(s)`;
+      rotuloPagina.textContent = `Página ${dados.pagina} de ${paginas}`;
+      botoesPagina.forEach((b) => { b.disabled = Number(b.dataset.auditPage) < 0 ? pagina <= 1 : pagina >= paginas; });
+    } catch (err) {
+      tbody.innerHTML = "";
+      contador.textContent = "";
+      notify(err.message, "error");
+    }
+  }
+
+  form.addEventListener("submit", (e) => { e.preventDefault(); pagina = 1; carregar(); });
+  form.addEventListener("reset", () => setTimeout(() => { pagina = 1; carregar(); }));
+  botoesPagina.forEach((b) => b.addEventListener("click", () => {
+    pagina = Math.min(paginas, Math.max(1, pagina + Number(b.dataset.auditPage)));
+    carregar();
+  }));
+  document.querySelectorAll('[data-admin-tab="auditoria"]').forEach((aba) => aba.addEventListener("click", () => { carregarAcoes(); carregar(); }));
+}
+
 async function initAdminPage() {
   iniciarBuscaAdmin();
+  iniciarAuditoriaAdmin();
   const authShell = document.getElementById("admin-auth-shell");
   const managementShell = document.getElementById("admin-management-shell");
   const loginForm = document.getElementById("admin-login-form");

@@ -47,6 +47,8 @@ O dashboard também apresenta GMV reservado, receita estimada da plataforma e ti
 
 O administrador pode bloquear e desbloquear usuários, parceiros, lojas e avaliações. Usuários e parceiros podem ser suspensos por 30 dias, com reativação automática no fim do prazo ou antecipada pelo painel. Lojas podem ser inativadas por 30 dias sem perder dados. Avaliações bloqueadas deixam de ser exibidas, mas ficam no painel para auditoria.
 
+**Trilha de auditoria:** toda ação de cliente, parceiro e admin (logins, inclusive os que falham, agendamentos, avaliações, denúncias, edições, aprovações, bloqueios, exclusões e consultas do admin a dados pessoais) é gravada na tabela `RegistroAuditoria`, com quem fez, quando, o item afetado, o resultado, o IP e o navegador. Senhas, tokens e imagens nunca são gravados; e-mail, CPF e telefone ficam mascarados. A consulta fica na aba **Auditoria** do painel admin, somente leitura. Registros com mais de 180 dias são apagados automaticamente (ajustável com `AUDITORIA_DIAS`).
+
 O painel mostra a saúde operacional de cada loja (saudável, alerta ou crítica), calculada a partir de cancelamentos e avaliações dos últimos 30 dias e do tempo desde o último agendamento concluído. A análise roda ao iniciar o servidor e diariamente às 02:00. A API aceita `health` (`HEALTHY`, `WARNING` ou `CRITICAL`), `statusAprovacao` e `bloqueado` em `/api/admin/stores`.
 
 ### Denúncias

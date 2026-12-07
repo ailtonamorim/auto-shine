@@ -5,13 +5,14 @@ const paths = require("./config/paths");
 const { duracaoSessaoMs } = require("./config/env");
 const { configurarPassport } = require("./config/passport");
 const { aplicarHeadersSeguranca } = require("./middlewares/security");
+const { criarAuditoria } = require("./middlewares/auditoria");
 
 /**
  * Monta a aplicação Express: middlewares globais, API e páginas.
  * As rotas são carregadas aqui (e não no topo do arquivo) porque dependem
  * das variáveis de ambiente já validadas pelo server.js.
  */
-function criarApp() {
+function criarApp({ auditoria } = {}) {
   const app = express();
   const passport = configurarPassport();
 
@@ -38,6 +39,8 @@ function criarApp() {
   app.use(passport.initialize());
   app.use(passport.session());
   app.use(express.json({ limit: "8mb" }));
+  // Trilha de auditoria: registra as ações de clientes, parceiros e admin depois de cada resposta.
+  app.use(criarAuditoria({ auditoria: auditoria || new (require("./repositories/AuditoriaRepository"))(require("./config/database")) }));
 
   // API
   app.use(require("./routes/auth"));

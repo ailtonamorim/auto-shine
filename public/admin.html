@@ -61,6 +61,7 @@
         <button class="admin-tab" type="button" data-admin-tab="agendamentos">Agendamentos</button>
         <button class="admin-tab" type="button" data-admin-tab="avaliacoes">Avaliações</button>
         <button class="admin-tab" type="button" data-admin-tab="denuncias">Denúncias</button>
+        <button class="admin-tab" type="button" data-admin-tab="auditoria">Auditoria</button>
       </nav>
 
       <section class="admin-dashboard admin-section active" data-admin-section="dashboard" aria-label="Dashboard: indicadores e pendências">
@@ -658,6 +659,63 @@
             <button class="btn btn-danger admin-action-btn" type="button" data-admin-resource-action="report-block-shop">Bloquear loja</button>
           </div>
         </dialog>
+      </section>
+
+      <section class="admin-section hidden" data-admin-section="auditoria" data-sem-busca>
+        <div class="section-head">
+          <div>
+            <h2>Auditoria</h2>
+            <p class="empty-copy">Registro de tudo o que clientes, parceiros e o admin fazem no sistema. Somente leitura: nenhum registro pode ser alterado ou apagado. Senhas, tokens e imagens nunca são gravados; e-mail, CPF e telefone aparecem mascarados.</p>
+          </div>
+        </div>
+        <form id="admin-audit-filters" class="panel admin-audit-filters" novalidate>
+          <div class="field"><label for="admin-audit-perfil">Perfil</label>
+            <select id="admin-audit-perfil" name="perfil">
+              <option value="">Todos</option>
+              <option value="cliente">Cliente</option>
+              <option value="parceiro">Parceiro</option>
+              <option value="admin">Admin</option>
+              <option value="anonimo">Sem login</option>
+            </select></div>
+          <div class="field"><label for="admin-audit-acao">Ação</label>
+            <select id="admin-audit-acao" name="acao"><option value="">Todas</option></select></div>
+          <div class="field"><label for="admin-audit-sucesso">Resultado</label>
+            <select id="admin-audit-sucesso" name="sucesso">
+              <option value="">Todos</option>
+              <option value="true">Sucesso</option>
+              <option value="false">Falha</option>
+            </select></div>
+          <div class="field"><label for="admin-audit-de">De</label><input id="admin-audit-de" name="de" type="date" /></div>
+          <div class="field"><label for="admin-audit-ate">Até</label><input id="admin-audit-ate" name="ate" type="date" /></div>
+          <div class="field"><label for="admin-audit-q">Pesquisar</label><input id="admin-audit-q" name="q" type="search" autocomplete="off" placeholder="Nome, ação, rota ou IP" /></div>
+          <div class="admin-audit-filter-actions">
+            <button class="btn btn-primary" type="submit">Filtrar</button>
+            <button class="btn btn-ghost" type="reset">Limpar</button>
+          </div>
+        </form>
+        <p id="admin-audit-count" class="empty-copy" role="status"></p>
+        <div class="admin-table-wrap panel">
+          <table class="admin-table admin-audit-table">
+            <thead>
+              <tr>
+                <th>Quando</th>
+                <th>Quem</th>
+                <th>Ação</th>
+                <th>Item</th>
+                <th>Resultado</th>
+                <th>Origem</th>
+                <th>Detalhes</th>
+              </tr>
+            </thead>
+            <tbody id="admin-audit-tbody"></tbody>
+          </table>
+          <p id="admin-audit-empty" class="empty-copy hidden">Nenhum registro encontrado.</p>
+        </div>
+        <div class="admin-audit-pager">
+          <button class="btn btn-ghost" type="button" data-audit-page="-1">Anterior</button>
+          <span id="admin-audit-page" class="empty-copy"></span>
+          <button class="btn btn-ghost" type="button" data-audit-page="1">Próxima</button>
+        </div>
       </section>
 
     </main>

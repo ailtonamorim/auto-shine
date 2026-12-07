@@ -737,3 +737,16 @@ html[data-theme="light"] .booking-received-item h3 {
 
 /* Item aberto a partir de uma notificação. */
 .notificacao-destaque { outline: 2px solid #3b82f6; box-shadow: 0 0 0 6px rgba(59, 130, 246, 0.25); transition: box-shadow 0.3s, outline-color 0.3s; }
+
+/* Auditoria (painel admin) */
+.admin-audit-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; margin-bottom: 12px; }
+.admin-audit-filters .field { margin: 0; }
+.admin-audit-filter-actions { display: flex; gap: 8px; }
+.admin-audit-table td { vertical-align: top; }
+.admin-audit-perfil { display: inline-block; margin-top: 2px; padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; background: rgba(127, 127, 127, 0.15); }
+.admin-audit-perfil-cliente { background: rgba(37, 99, 235, 0.15); }
+.admin-audit-perfil-parceiro { background: rgba(22, 163, 74, 0.15); }
+.admin-audit-perfil-admin { background: rgba(217, 119, 6, 0.18); }
+.admin-audit-details summary { cursor: pointer; }
+.admin-audit-details pre { max-width: 360px; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 0.75rem; margin: 6px 0 0; }
+.admin-audit-pager { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 12px; }

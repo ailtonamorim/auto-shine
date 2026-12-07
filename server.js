@@ -9,6 +9,7 @@ const { googleConfig } = require("./src/config/passport");
 const { iniciarHealthWorker } = require("./src/services/health-worker");
 const { iniciarExpiracao } = require("./src/services/expiracao-agendamentos");
 const { iniciarNotificacoes } = require("./src/services/fila-notificacoes");
+const { iniciarLimpezaAuditoria } = require("./src/services/limpeza-auditoria");
 
 const PORT = process.env.PORT || 3000;
 const app = criarApp();
@@ -21,7 +22,8 @@ async function iniciarServidor() {
   server = app.listen(PORT, () => {
     const expiracao = iniciarExpiracao();
     const notificacoes = iniciarNotificacoes();
-    server.once("close", () => { expiracao.parar(); notificacoes.parar(); });
+    const auditoria = iniciarLimpezaAuditoria();
+    server.once("close", () => { expiracao.parar(); notificacoes.parar(); auditoria.parar(); });
     console.log(`AutoShine ativo em http://localhost:${PORT}`);
     if (!googleConfig.configurado) console.log("OAuth Google desativado: configure GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET no .env");
   });

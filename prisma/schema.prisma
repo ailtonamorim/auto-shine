@@ -305,3 +305,27 @@ model NotificacaoFila {
   @@index([destinatarioEmail], map: "idx_notificacao_fila_destinatario")
   @@map("notificacao_fila")
 }
+
+// Trilha de auditoria: uma linha por ação de cliente, parceiro ou admin. Só recebe inserções;
+// nenhuma rota altera ou apaga registros (a limpeza automática remove apenas os antigos).
+model RegistroAuditoria {
+  id         Int      @id @default(autoincrement())
+  createdAt  DateTime @default(now()) @map("created_at")
+  perfil     String   // cliente | parceiro | admin | anonimo
+  atorId     Int?     @map("ator_id")
+  atorNome   String?  @map("ator_nome")
+  acao       String
+  entidade   String?
+  entidadeId Int?     @map("entidade_id")
+  metodo     String
+  rota       String
+  status     Int
+  sucesso    Boolean
+  ip         String?
+  userAgent  String?  @map("user_agent")
+  detalhes   Json?
+
+  @@index([createdAt])
+  @@index([perfil, atorId, createdAt])
+  @@map("RegistroAuditoria")
+}
