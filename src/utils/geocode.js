@@ -63,13 +63,75 @@ async function consultarCnpjBrasilApi(cnpj) {
   };
 }
 
+// ── Photon (komoot): mesmos dados do OpenStreetMap. Reserva quando o Nominatim recusa
+// (ele bloqueia muitos servidores de nuvem, como o do Render).
+const UF_POR_ESTADO = {
+  "acre": "AC", "alagoas": "AL", "amapá": "AP", "amazonas": "AM", "bahia": "BA", "ceará": "CE", "distrito federal": "DF",
+  "espírito santo": "ES", "goiás": "GO", "maranhão": "MA", "mato grosso": "MT", "mato grosso do sul": "MS", "minas gerais": "MG",
+  "pará": "PA", "paraíba": "PB", "paraná": "PR", "pernambuco": "PE", "piauí": "PI", "rio de janeiro": "RJ", "rio grande do norte": "RN",
+  "rio grande do sul": "RS", "rondônia": "RO", "roraima": "RR", "santa catarina": "SC", "são paulo": "SP", "sergipe": "SE", "tocantins": "TO",
+};
+const ufDoEstado = (estado) => UF_POR_ESTADO[String(estado || "").trim().toLowerCase()] || "";
+
+function textoPhoton(p) {
+  const rua = [p.street || p.name, p.housenumber].filter(Boolean).join(", ");
+  return [rua, p.district || p.locality, [p.city, ufDoEstado(p.state) || p.state].filter(Boolean).join(" - "), p.postcode].filter(Boolean).join(", ");
+}
+
+async function consultarPhoton(caminho, parametros) {
+  const url = new URL(`https://photon.komoot.io/${caminho}`);
+  Object.entries(parametros).forEach(([k, v]) => url.searchParams.set(k, String(v)));
+  const resposta = await fetch(url, { headers: { "User-Agent": geocodingUserAgent }, signal: AbortSignal.timeout(10000) });
+  if (!resposta.ok) throw new Error(`Photon respondeu ${resposta.status}`);
+  return (await resposta.json()).features || [];
+}
+
+async function geocodificarPhoton(endereco) {
+  // bbox: só o Brasil.
+  const itens = await consultarPhoton("api/", { q: endereco, limit: 5, bbox: "-74,-34,-34,6" });
+  return itens
+    .map((f) => ({ endereco: textoPhoton(f.properties || {}) || endereco, latitude: Number(f.geometry?.coordinates?.[1]), longitude: Number(f.geometry?.coordinates?.[0]), importancia: 0 }))
+    .filter((item) => coordenadasValidas(item.latitude, item.longitude));
+}
+
+async function reversoPhoton(latitude, longitude) {
+  const [f] = await consultarPhoton("reverse", { lat: latitude, lon: longitude });
+  const p = f?.properties || {};
+  return {
+    endereco: textoPhoton(p), latitude, longitude,
+    partes: {
+      cep: String(p.postcode || "").replace(/\D/g, "").slice(0, 8), rua: p.street || "", numero: p.housenumber || "",
+      bairro: p.district || p.locality || "", cidade: p.city || "", uf: ufDoEstado(p.state),
+    },
+  };
+}
+
+/** Nominatim primeiro; se ele recusar ou falhar, Photon. */
+async function comReserva(principal, reserva, nome) {
+  try {
+    const resultado = await principal();
+    if (!Array.isArray(resultado) || resultado.length) return resultado;
+  } catch (err) {
+    console.warn(`Aviso: ${nome} pelo Nominatim falhou (${err.message}); usando o Photon.`);
+  }
+  return reserva();
+}
+
 async function consultarGeocodingNominatim(endereco) {
+  return comReserva(() => geocodificarSoNominatim(endereco), () => geocodificarPhoton(endereco), "geocodificação");
+}
+
+async function consultarReverseGeocodingNominatim(latitude, longitude) {
+  return comReserva(() => reversoSoNominatim(latitude, longitude), () => reversoPhoton(latitude, longitude), "endereço por coordenadas");
+}
+
+async function geocodificarSoNominatim(endereco) {
   const url = new URL("https://nominatim.openstreetmap.org/search");
   url.searchParams.set("format", "jsonv2");
   url.searchParams.set("limit", "5");
   url.searchParams.set("addressdetails", "1");
   url.searchParams.set("q", endereco);
-  const resposta = await fetch(url, { headers: { "User-Agent": geocodingUserAgent, "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.6" } });
+  const resposta = await fetch(url, { headers: { "User-Agent": geocodingUserAgent, "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.6" }, signal: AbortSignal.timeout(8000) });
   if (!resposta.ok) throw new Error(`Nominatim respondeu ${resposta.status}`);
   const dados = await resposta.json();
   return dados
@@ -77,14 +139,14 @@ async function consultarGeocodingNominatim(endereco) {
     .filter((item) => coordenadasValidas(item.latitude, item.longitude));
 }
 
-async function consultarReverseGeocodingNominatim(latitude, longitude) {
+async function reversoSoNominatim(latitude, longitude) {
   const url = new URL("https://nominatim.openstreetmap.org/reverse");
   url.searchParams.set("format", "jsonv2");
   url.searchParams.set("lat", String(latitude));
   url.searchParams.set("lon", String(longitude));
   url.searchParams.set("zoom", "18");
   url.searchParams.set("addressdetails", "1");
-  const resposta = await fetch(url, { headers: { "User-Agent": geocodingUserAgent, "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.6" } });
+  const resposta = await fetch(url, { headers: { "User-Agent": geocodingUserAgent, "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.6" }, signal: AbortSignal.timeout(8000) });
   if (!resposta.ok) throw new Error(`Nominatim respondeu ${resposta.status}`);
   const dados = await resposta.json();
   const a = dados.address || {};

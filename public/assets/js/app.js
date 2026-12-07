@@ -131,6 +131,30 @@ async function userFetch(path, options = {}) {
   return response;
 }
 
+/**
+ * Reserva do mapa feita pelo próprio navegador (Photon, dados do OpenStreetMap), para quando
+ * a consulta pelo servidor falhar: serviços de mapa costumam bloquear servidores de nuvem.
+ */
+const UF_POR_ESTADO_NAVEGADOR = { "acre": "AC", "alagoas": "AL", "amapá": "AP", "amazonas": "AM", "bahia": "BA", "ceará": "CE", "distrito federal": "DF", "espírito santo": "ES", "goiás": "GO", "maranhão": "MA", "mato grosso": "MT", "mato grosso do sul": "MS", "minas gerais": "MG", "pará": "PA", "paraíba": "PB", "paraná": "PR", "pernambuco": "PE", "piauí": "PI", "rio de janeiro": "RJ", "rio grande do norte": "RN", "rio grande do sul": "RS", "rondônia": "RO", "roraima": "RR", "santa catarina": "SC", "são paulo": "SP", "sergipe": "SE", "tocantins": "TO" };
+async function photonNoNavegador(caminho, parametros) {
+  const url = new URL(`https://photon.komoot.io/${caminho}`);
+  Object.entries(parametros).forEach(([k, v]) => url.searchParams.set(k, String(v)));
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("Photon indisponível");
+  return (await res.json()).features || [];
+}
+async function coordenadasPeloNavegador(endereco) {
+  const [f] = await photonNoNavegador("api/", { q: endereco, limit: 1, bbox: "-74,-34,-34,6" });
+  const [longitude, latitude] = f?.geometry?.coordinates || [];
+  return Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : null;
+}
+async function enderecoPeloNavegador(latitude, longitude) {
+  const [f] = await photonNoNavegador("reverse", { lat: latitude, lon: longitude });
+  const p = f?.properties;
+  if (!p) return null;
+  return { cep: String(p.postcode || "").replace(/\D/g, "").slice(0, 8), rua: p.street || "", numero: p.housenumber || "", bairro: p.district || p.locality || "", cidade: p.city || "", uf: UF_POR_ESTADO_NAVEGADOR[String(p.state || "").toLowerCase()] || "" };
+}
+
 /** Dígitos verificadores do CNPJ (a consulta à Receita é feita no servidor). */
 function cnpjValidoNoNavegador(cnpj) {
   if (!/^\d{14}$/.test(cnpj) || /^(\d)\1{13}$/.test(cnpj)) return false;
@@ -231,8 +255,14 @@ function ensureToastRoot() {
   return root;
 }
 
-/** Reabre a pilha de avisos para ela ficar acima do último <dialog> aberto. */
+/**
+ * Põe a pilha de avisos por cima do último <dialog> aberto. Ela vai para dentro da janela
+ * (fora dela, uma janela modal deixa o resto da página inerte e o "×" não responderia)
+ * e é reaberta como popover, para ficar na camada superior.
+ */
 function trazerAvisosParaFrente(root) {
+  const janela = [...document.querySelectorAll("dialog[open]")].pop() || document.body;
+  if (root.parentElement !== janela) janela.appendChild(root);
   if (typeof root.showPopover !== "function") return;
   try {
     if (root.matches(":popover-open")) root.hidePopover();
@@ -3257,8 +3287,12 @@ async function initPartnerPage() {
     setPartnerFeedback(geocodeFeedback, "Buscando coordenadas...", "warning");
     try {
       const res = await fetch(`/api/geocode?endereco=${encodeURIComponent(busca)}`);
-      const data = await res.json();
-      if (res.ok && data.melhor) {
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.melhor) {
+        const doNavegador = await coordenadasPeloNavegador(busca).catch(() => null);
+        if (doNavegador) data.melhor = doNavegador;
+      }
+      if (data.melhor) {
         latitudeInput.value = Number(data.melhor.latitude).toFixed(6);
         longitudeInput.value = Number(data.melhor.longitude).toFixed(6);
         setPartnerFeedback(geocodeFeedback, "Endereço localizado e coordenadas preenchidas.", "valid");
@@ -3291,9 +3325,11 @@ async function initPartnerPage() {
         try {
           const url = `/api/geocode/reverso?lat=${encodeURIComponent(latitudeInput.value)}&lon=${encodeURIComponent(longitudeInput.value)}`;
           const res = await fetch(url);
-          const data = await res.json();
-          const partes = data.resultado?.partes;
-          if (!res.ok || !partes) throw new Error();
+          const data = await res.json().catch(() => ({}));
+          let partes = res.ok ? data.resultado?.partes : null;
+          if (!partes) partes = await enderecoPeloNavegador(latitudeInput.value, longitudeInput.value).catch(() => null);
+          if (!partes) throw new Error();
+          data.resultado = data.resultado || { partes };
           if (!campoCep) { addressInput.value = data.resultado.endereco || addressInput.value; }
           else {
             if (partes.rua) campoRua.value = partes.rua;
