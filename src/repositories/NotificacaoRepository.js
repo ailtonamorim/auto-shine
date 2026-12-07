@@ -19,8 +19,8 @@ class NotificacaoRepository extends BaseRepository {
   }
 
   /** Cria a notificação; use dentro da transação da ação que a originou. */
-  notificarLoja({ lojaId, titulo, mensagem, tipo }, db) {
-    return this.criar({ lojaId, titulo, mensagem, tipo }, {}, db);
+  notificarLoja({ lojaId, titulo, mensagem, tipo, referenciaId = null }, db) {
+    return this.criar({ lojaId, titulo, mensagem, tipo, referenciaId }, {}, db);
   }
 }
 

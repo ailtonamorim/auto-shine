@@ -2177,13 +2177,98 @@ async function initPartnerPage() {
           const date = notification.createdAt
             ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(notification.createdAt))
             : "";
+          const destino = destinoDaNotificacao(notification);
           return `<article class="owner-notification-item ${notification.lida ? "is-read" : "is-unread"}">
-            <div><strong>${escapeHtml(notification.titulo)}</strong><small>${escapeHtml(date)}</small></div>
-            <p>${escapeHtml(notification.mensagem)}</p>
+            <button class="owner-notification-open" type="button" data-notification-open="${escapeHtml(notification.id)}"${destino ? ` aria-label="${escapeHtml(`${notification.titulo}: ${destino}`)}"` : ""}>
+              <div><strong>${escapeHtml(notification.titulo)}</strong><small>${escapeHtml(date)}</small></div>
+              <p>${escapeHtml(notification.mensagem)}</p>
+              ${destino ? `<span class="owner-notification-goto">${escapeHtml(destino)} &rarr;</span>` : ""}
+            </button>
             ${notification.lida ? "" : `<button class="btn btn-ghost" type="button" data-notification-read="${notification.id}">Marcar como lida</button>`}
           </article>`;
         }).join("")
       : '<p class="owner-notifications-empty">Nenhuma notificação recebida.</p>';
+  }
+
+  // Para onde cada tipo de notificação leva o parceiro ao ser clicada.
+  const DENUNCIA_TIPOS = ["DENUNCIA_RECEBIDA", "SOLICITACAO_DEFESA", "DENUNCIA_EM_ANALISE", "DENUNCIA_CONCLUIDA", "DEFESA_ENVIADA"];
+  function destinoDaNotificacao(n) {
+    if (n.tipo === "NOVO_AGENDAMENTO") return "Ver agendamento";
+    if (DENUNCIA_TIPOS.includes(n.tipo)) return n.tipo === "SOLICITACAO_DEFESA" ? "Enviar defesa" : "Ver denúncia";
+    if (n.tipo === "NOVA_AVALIACAO") return "Ver avaliação";
+    if (n.tipo === "LOJA_APROVADA") return "Ver painel da loja";
+    return "";
+  }
+
+  /** Rola até o item e o destaca por alguns segundos. */
+  function destacarItem(el) {
+    if (!el) return false;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.remove("notificacao-destaque");
+    void el.offsetWidth;
+    el.classList.add("notificacao-destaque");
+    setTimeout(() => el.classList.remove("notificacao-destaque"), 4000);
+    return true;
+  }
+
+  /** Espera o item aparecer na tela (as listas carregam da API). */
+  async function esperarItem(seletor, raiz = document, tentativas = 25) {
+    for (let i = 0; i < tentativas; i++) {
+      const el = raiz.querySelector(seletor);
+      if (el) return el;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    return null;
+  }
+
+  async function abrirNotificacao(n) {
+    if (!n.lida) {
+      donoFetch(`/api/dono/notificacoes/${n.id}/lida`, { method: "PATCH" }).then(() => loadPartnerNotifications()).catch(() => {});
+    }
+    dashboardRoot?.querySelector("[data-notifications-panel]")?.classList.add("hidden");
+    dashboardRoot?.querySelector("[data-toggle-notifications]")?.setAttribute("aria-expanded", "false");
+    const loja = cachedShops.find((shop) => String(shop.id) === String(n.lojaId));
+    const ref = n.referenciaId ? String(n.referenciaId) : "";
+
+    if (n.tipo === "NOVA_AVALIACAO") {
+      const url = `avaliacoes.html?lojaId=${encodeURIComponent(n.lojaId)}&shop=${encodeURIComponent(loja?.nome || "")}${ref ? `&avaliacao=${encodeURIComponent(ref)}` : ""}`;
+      window.location.href = url;
+      return;
+    }
+
+    if (n.tipo === "NOVO_AGENDAMENTO") {
+      switchTab("agendamentos");
+      // Tira filtros que possam esconder o agendamento.
+      const situacao = document.getElementById("booking-filter-status");
+      const busca = document.getElementById("booking-filter-search");
+      if (situacao && situacao.value !== "todos") { situacao.value = "todos"; situacao.dispatchEvent(new Event("change")); }
+      if (busca && busca.value) { busca.value = ""; busca.dispatchEvent(new Event("input")); }
+      if (ref && !bookingsList?.querySelector(`[data-booking-card="${CSS.escape(ref)}"]`)) await renderReceivedBookings().catch(() => {});
+      const card = ref ? await esperarItem(`[data-booking-card="${CSS.escape(ref)}"]`, bookingsList || document) : null;
+      if (!destacarItem(card)) notify("Este agendamento não está mais na lista.", "info");
+      return;
+    }
+
+    if (DENUNCIA_TIPOS.includes(n.tipo)) {
+      const dialog = dashboardRoot?.querySelector("[data-partner-reports-dialog]");
+      dashboardRoot?.querySelector("[data-partner-defense-form]")?.classList.add("hidden");
+      dashboardRoot?.querySelector("[data-partner-reports-list]")?.classList.remove("hidden");
+      if (dialog && !dialog.open) dialog.showModal();
+      await loadPartnerReports();
+      const item = ref ? await esperarItem(`[data-partner-report-item="${CSS.escape(ref)}"]`, dialog || document) : null;
+      if (!item) return;
+      destacarItem(item);
+      // Pedido de defesa: já abre o formulário de resposta, se ainda couber resposta.
+      if (n.tipo === "SOLICITACAO_DEFESA") item.querySelector("[data-partner-report-reply]")?.click();
+      return;
+    }
+
+    if (n.tipo === "LOJA_APROVADA" && loja) {
+      selectedDashboardShopId = String(loja.id);
+      switchTab("dashboard");
+      renderPartnerDashboard();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }
 
   async function loadPartnerNotifications() {
@@ -2228,7 +2313,7 @@ async function initPartnerPage() {
           const finalizado = ["procedente", "rejeitada"].includes(status);
           const podeResponder = !finalizado && status !== "contestada";
           const data = report.createdAt ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(report.createdAt)) : "";
-          return `<article class="partner-report-item">
+          return `<article class="partner-report-item" data-partner-report-item="${escapeHtml(report.id)}">
             <header><div><strong>${escapeHtml(report.loja?.nome || "Sua loja")}</strong><small>${escapeHtml(data)}</small></div><span class="partner-report-status">${escapeHtml(statusLabels[status] || status)}</span></header>
             <p><strong>Motivo:</strong> ${escapeHtml(report.motivo)}</p>
             <p><strong>Relato do cliente:</strong> ${escapeHtml(report.detalhes || "Sem detalhes adicionais.")}</p>
@@ -3086,6 +3171,13 @@ async function initPartnerPage() {
         panel?.classList.toggle("hidden", !isOpening);
         notificationButton.setAttribute("aria-expanded", String(Boolean(isOpening)));
         if (isOpening) loadPartnerNotifications();
+        return;
+      }
+
+      const openNotification = event.target.closest("[data-notification-open]");
+      if (openNotification) {
+        const n = partnerNotifications.find((item) => String(item.id) === openNotification.dataset.notificationOpen);
+        if (n) abrirNotificacao(n).catch(() => notify("Não foi possível abrir a notificação."));
         return;
       }
 
@@ -5796,7 +5888,7 @@ async function initReviewsPage() {
         const dateLabel = formatDateTime(review.createdAt || new Date().toISOString());
 
         return `
-        <article class="review-card">
+        <article class="review-card"${review.id ? ` data-review-id="${escapeHtml(review.id)}"` : ""}>
           <h3>${safeName}</h3>
           <p class="meta"><span class="stars">&#9733; ${rating}</span> ${dateLabel}</p>
           <p>${safeComment}</p>
@@ -5805,6 +5897,17 @@ async function initReviewsPage() {
         </article>`;
       })
       .join("");
+    // Veio de uma notificação do parceiro: rola até a avaliação e a destaca (uma vez).
+    const avaliacaoAlvo = params.get("avaliacao");
+    if (avaliacaoAlvo && !reviewsList.dataset.destacada) {
+      const card = reviewsList.querySelector(`[data-review-id="${CSS.escape(avaliacaoAlvo)}"]`);
+      if (card) {
+        reviewsList.dataset.destacada = "1";
+        card.scrollIntoView({ behavior: "smooth", block: "center" });
+        card.classList.add("notificacao-destaque");
+        setTimeout(() => card.classList.remove("notificacao-destaque"), 4000);
+      }
+    }
   }
 
   function readReviewPhoto(file) {

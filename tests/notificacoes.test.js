@@ -191,3 +191,51 @@ test('sem e-mail configurado a rotina não processa e avisa uma vez', async () =
   assert.equal(logs.length, 1);
   assert.match(logs[0], /EMAIL_USER/);
 });
+
+// Sininho do parceiro: cada aviso guarda o item a que se refere, para o clique levar até ele.
+test('nova avaliação avisa o parceiro com a referência da avaliação', async () => {
+  const AvaliacaoService = require('../src/services/AvaliacaoService');
+  const avisos = [];
+  const svc = new AvaliacaoService({
+    avaliacoes: { buscarDoUsuarioNaLoja: async () => null, criar: async (d) => ({ id: 77, ...d }) },
+    lojas: { buscarDisponivel: async () => ({ id: 5 }) },
+    agendamentos: { buscarPrimeiro: async () => ({ id: 9 }) },
+    notificacoes: { notificarLoja: async (n) => { avisos.push(n); } },
+  });
+  const av = await svc.criar(3, { lojaId: 5, nota: 4, comentario: 'Ótimo atendimento', nomeCliente: 'Ana' });
+  assert.equal(av.id, 77);
+  assert.equal(avisos.length, 1);
+  assert.deepEqual({ tipo: avisos[0].tipo, lojaId: avisos[0].lojaId, referenciaId: avisos[0].referenciaId }, { tipo: 'NOVA_AVALIACAO', lojaId: 5, referenciaId: 77 });
+  assert.match(avisos[0].mensagem, /Ana avaliou sua loja com nota 4/);
+});
+
+test('falha no aviso da avaliação não desfaz a avaliação', async () => {
+  const AvaliacaoService = require('../src/services/AvaliacaoService');
+  const svc = new AvaliacaoService({
+    avaliacoes: { buscarDoUsuarioNaLoja: async () => null, criar: async (d) => ({ id: 1, ...d }) },
+    lojas: { buscarDisponivel: async () => ({ id: 5 }) },
+    agendamentos: { buscarPrimeiro: async () => ({ id: 9 }) },
+    notificacoes: { notificarLoja: async () => { throw new Error('banco fora'); } },
+  });
+  const erro = console.error; console.error = () => {};
+  try { assert.equal((await svc.criar(3, { lojaId: 5, nota: 5, comentario: 'Muito bom mesmo' })).id, 1); }
+  finally { console.error = erro; }
+});
+
+test('repositório grava a referência do aviso (ou null)', async () => {
+  const NotificacaoRepository = require('../src/repositories/NotificacaoRepository');
+  const gravados = [];
+  const repo = new NotificacaoRepository({ notificacao: { create: async ({ data }) => { gravados.push(data); return data; } } });
+  await repo.notificarLoja({ lojaId: 1, titulo: 't', mensagem: 'm', tipo: 'NOVO_AGENDAMENTO', referenciaId: 42 });
+  await repo.notificarLoja({ lojaId: 1, titulo: 't', mensagem: 'm', tipo: 'LOJA_APROVADA' });
+  assert.equal(gravados[0].referenciaId, 42);
+  assert.equal(gravados[1].referenciaId, null);
+});
+
+test('denúncia e mudança de etapa avisam com a referência da denúncia', () => {
+  const fonte = (f) => require('node:fs').readFileSync(require.resolve(f), 'utf8');
+  assert.match(fonte('../src/services/DenunciaService.js'), /tipo: "DENUNCIA_RECEBIDA",\s*referenciaId: criada\.id/);
+  assert.match(fonte('../src/services/DefesaDenunciaService.js'), /tipo: "DEFESA_ENVIADA",\s*referenciaId: denuncia\.id/);
+  assert.match(fonte('../src/services/admin/AdminModeracaoService.js'), /referenciaId: atual\.id, \.\.\.aviso/);
+  assert.match(fonte('../src/services/AgendamentoService.js'), /tipo: "NOVO_AGENDAMENTO",\s*referenciaId: ag\.id/);
+});

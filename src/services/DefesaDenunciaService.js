@@ -67,6 +67,7 @@ class DefesaDenunciaService {
           titulo: "Defesa enviada",
           mensagem: "Sua contestação foi protocolada e encaminhada para análise da equipe.",
           tipo: "DEFESA_ENVIADA",
+          referenciaId: denuncia.id,
         }, tx);
         return atualizada;
       });

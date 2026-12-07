@@ -158,6 +158,7 @@ class AgendamentoService {
         titulo: "Novo agendamento",
         mensagem: `${usuario.nome || "Um cliente"} pediu ${ag.servicoNome || ag.servico?.nome || "um serviço"} para ${quando}. Confirme no painel.`,
         tipo: "NOVO_AGENDAMENTO",
+        referenciaId: ag.id,
       });
     } catch (err) {
       console.error("Não foi possível avisar o parceiro no painel:", err.message);

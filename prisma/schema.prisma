@@ -210,6 +210,8 @@ model Notificacao {
   titulo    String
   mensagem  String
   tipo      String
+  // Item a que o aviso se refere (agendamento, denúncia ou avaliação, conforme o tipo).
+  referenciaId Int?  @map("referencia_id")
   lida      Boolean  @default(false)
   createdAt DateTime @default(now()) @map("created_at")
   loja      Loja     @relation(fields: [lojaId], references: [id], onDelete: Cascade)

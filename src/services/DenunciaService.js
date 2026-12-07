@@ -48,6 +48,7 @@ class DenunciaService {
           titulo: "Nova denúncia recebida",
           mensagem: `Sua loja recebeu uma denúncia pelo motivo: ${data.motivo}. A equipe fará a análise.`,
           tipo: "DENUNCIA_RECEBIDA",
+          referenciaId: criada.id,
         }, tx);
       }
       return criada;

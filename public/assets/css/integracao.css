@@ -726,3 +726,14 @@ html[data-theme="light"] .booking-received-item h3 {
 .admin-search-bar .field { margin: 0; }
 .admin-search-bar .admin-search-count { margin: 0 0 10px; white-space: nowrap; }
 @media (max-width: 720px) { .admin-search-bar { grid-template-columns: 1fr; } }
+
+/* Notificação do parceiro clicável: leva ao agendamento, denúncia ou avaliação. */
+.owner-notification-open { all: unset; box-sizing: border-box; display: grid; gap: 8px; width: 100%; cursor: pointer; border-radius: 10px; }
+.owner-notification-item:has(.owner-notification-open:hover) { background: rgba(59, 130, 246, 0.08); }
+.owner-notification-open > div { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.owner-notification-open:hover strong, .owner-notification-open:focus-visible strong { text-decoration: underline; }
+.owner-notification-open:focus-visible { outline: 2px solid #3b82f6; outline-offset: 4px; }
+.owner-notification-goto { display: inline-block; margin-top: 4px; font-size: 0.85rem; font-weight: 600; color: #60a5fa; }
+
+/* Item aberto a partir de uma notificação. */
+.notificacao-destaque { outline: 2px solid #3b82f6; box-shadow: 0 0 0 6px rgba(59, 130, 246, 0.25); transition: box-shadow 0.3s, outline-color 0.3s; }

@@ -3,8 +3,9 @@ const { fotoAvaliacaoValida } = require("../utils/validators");
 
 /** Regras das avaliações feitas pelos clientes. */
 class AvaliacaoService {
-  constructor({ avaliacoes, lojas, agendamentos }) {
+  constructor({ avaliacoes, lojas, agendamentos, notificacoes }) {
     this.avaliacoes = avaliacoes;
+    this.notificacoes = notificacoes;
     this.lojas = lojas;
     this.agendamentos = agendamentos;
   }
@@ -30,7 +31,7 @@ class AvaliacaoService {
       { orderBy: { createdAt: "desc" }, select: { id: true } },
     );
     if (!agendamentoFinalizado) throw new HttpError(403, "Voce so pode avaliar depois de ter um agendamento finalizado nesta loja.");
-    return this.avaliacoes.criar({
+    const avaliacao = await this.avaliacoes.criar({
       lojaId: Number(lojaId),
       nota: Number(nota),
       comentario: String(comentario || "").trim(),
@@ -39,6 +40,25 @@ class AvaliacaoService {
       usuarioId,
       agendamentoId: agendamentoFinalizado.id,
     });
+    await this.avisarParceiro(avaliacao);
+    return avaliacao;
+  }
+
+  /** Sininho do parceiro: nova avaliação. Falha no aviso não desfaz a avaliação. */
+  async avisarParceiro(avaliacao) {
+    if (!this.notificacoes?.notificarLoja) return;
+    try {
+      const nome = avaliacao.nomeCliente || "Um cliente";
+      await this.notificacoes.notificarLoja({
+        lojaId: avaliacao.lojaId,
+        titulo: "Nova avaliação",
+        mensagem: `${nome} avaliou sua loja com nota ${avaliacao.nota}.`,
+        tipo: "NOVA_AVALIACAO",
+        referenciaId: avaliacao.id,
+      });
+    } catch (err) {
+      console.error("Não foi possível avisar o parceiro da avaliação:", err.message);
+    }
   }
 }
 

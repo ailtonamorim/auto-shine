@@ -112,7 +112,7 @@ class AdminModeracaoService {
       const atualizada = await this.denuncias.atualizar(id, data, { include: { loja: { select: { id: true, nome: true, bloqueado: true } } } }, tx);
       if (bloquearLoja) await this.lojas.atualizar(atual.lojaId, { bloqueado: true }, {}, tx);
       const aviso = atual.lojaId && AdminModeracaoService.avisoAoParceiro({ status, bloquearLoja, parecerAdmin, motivo: atual.motivo });
-      if (aviso) await this.notificacoes.criar({ lojaId: atual.lojaId, ...aviso }, {}, tx);
+      if (aviso) await this.notificacoes.criar({ lojaId: atual.lojaId, referenciaId: atual.id, ...aviso }, {}, tx);
       return atualizada;
     });
     if (!denuncia) throw new HttpError(404, "Denúncia não encontrada.");
