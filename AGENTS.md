@@ -8,3 +8,12 @@
   O `npm test` completo fica para antes de um commit grande.
 - Prefira grep a ler arquivos inteiros; leia só o que a tarefa pede.
 - Arquitetura: `src/routes` → `controllers` → `services` → `repositories` (Express + Prisma). Front em `public/` (JS puro), app mobile em `app/` (Expo).
+
+## Modelos e subagentes (Claude Code)
+
+- O projeto usa `opusplan` (`.claude/settings.json`): Opus no modo de plano, Sonnet na execução.
+- Subagentes em `.claude/agents/`, cada um com modelo fixo:
+  - `buscador` (Haiku): localizar código e responder "onde fica X". Só leitura.
+  - `testador` (Haiku): rodar o teste da área alterada e resumir o resultado.
+  - `implementador` (Sonnet): executar uma mudança já planejada e delimitada.
+- Só delegue tarefas bem separadas: o subagente começa sem contexto. Perguntas curtas sobre arquivos já lidos na conversa ficam com o agente principal.
