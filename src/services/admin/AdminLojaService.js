@@ -23,7 +23,9 @@ class AdminLojaService {
    * @param {object} deps.relatorios RelatorioAdminRepository
    * @param {Function} deps.bloquearAgenda trava a agenda da loja dentro da transação
    */
-  constructor({ lojas, donos, servicos, relatorios, notificacoes, bloquearAgenda }) {
+  constructor({ lojas, donos, servicos, relatorios, notificacoes, bloquearAgenda, avisos = null }) {
+    // Avisa o parceiro (e-mail e sininho) de cada ação do admin sobre a loja.
+    this.avisos = avisos;
     this.lojas = lojas;
     this.notificacoes = notificacoes;
     this.donos = donos;
@@ -122,7 +124,7 @@ class AdminLojaService {
       }
     }
 
-    return this.lojas.transacao(async (tx) => {
+    const salva = await this.lojas.transacao(async (tx) => {
       await this.bloquearAgenda(tx, id);
       const lojaAtual = await this.lojas.buscarPorId(id, {}, tx);
       Object.assign(lojaData, configuracaoAgenda(lojaInput || {}, lojaAtual));
@@ -134,6 +136,11 @@ class AdminLojaService {
       if (Array.isArray(servicosInput)) await this.removerServicosAusentes(id, idsMantidos, tx);
       return this.lojas.buscarPorId(loja.id, { include: { dono: true, servicos: true } }, tx);
     });
+    await this.avisos?.avisar("loja", id, {
+      titulo: "Sua loja foi editada pela administração",
+      mensagem: `A equipe AutoShine atualizou os dados de ${salva.nome}${Array.isArray(servicosInput) ? " e a lista de serviços" : ""}${donoInput?.senha ? ". A senha da sua conta também foi trocada: entre de novo com a nova senha" : ""}. Confira no painel do parceiro.`,
+    });
+    return salva;
   }
 
   /** Atualiza os serviços com id e cria os novos; devolve os ids que continuam na loja. */
@@ -170,7 +177,11 @@ class AdminLojaService {
 
   async definirBloqueio(id, bloqueado) {
     if (!id) throw new HttpError(400, "ID invalido.");
-    return this.lojas.atualizar(id, { bloqueado, inativoAte: null });
+    const loja = await this.lojas.atualizar(id, { bloqueado, inativoAte: null });
+    await this.avisos?.avisar("loja", id, bloqueado
+      ? { titulo: "Sua loja foi bloqueada", mensagem: `A equipe AutoShine bloqueou ${loja.nome}. Enquanto o bloqueio durar, ela não aparece para os clientes nem recebe agendamentos. Fale com o suporte para saber mais.` }
+      : { titulo: "Sua loja foi desbloqueada", mensagem: `${loja.nome} foi desbloqueada pela equipe AutoShine e voltou a aparecer para os clientes.` });
+    return loja;
   }
 
   /**
@@ -212,6 +223,10 @@ class AdminLojaService {
     if (!idValido(id)) throw new HttpError(400, "ID invalido.");
     const inativoAte = new Date(Date.now() + DIAS_INATIVACAO * DIA_MS);
     const loja = await this.lojas.atualizar(id, { bloqueado: false, inativoAte });
+    await this.avisos?.avisar("loja", id, {
+      titulo: `Sua loja foi inativada por ${DIAS_INATIVACAO} dias`,
+      mensagem: `A equipe AutoShine tirou ${loja.nome} da vitrine até ${inativoAte.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}. Nesse período ela não aparece para os clientes.`,
+    });
     return { loja, inativoAte, diasInativacao: DIAS_INATIVACAO };
   }
 }

@@ -5,6 +5,7 @@ const { montarDisponibilidadeLoja } = require("../utils/agenda");
 const { comAgendaBloqueada } = require("../utils/agenda-transacao");
 const { deletarLojaComRelacionados } = require("../utils/loja");
 const { criarRepositorios } = require("../repositories");
+const { consultarCnpjBrasilApi } = require("../utils/geocode");
 const LojaService = require("../services/LojaService");
 const LojaController = require("../controllers/LojaController");
 
@@ -12,6 +13,7 @@ const controller = new LojaController(new LojaService({
   ...criarRepositorios(prisma),
   agenda: { montarDisponibilidadeLoja, comAgendaBloqueada },
   excluirLoja: deletarLojaComRelacionados,
+  consultarCnpj: consultarCnpjBrasilApi,
 }));
 
 const router = express.Router();

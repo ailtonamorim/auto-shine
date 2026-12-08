@@ -58,6 +58,12 @@ class AuthController extends BaseController {
       res.status(204).end();
     };
 
+    // O token já foi conferido pelo middleware (assinatura, versão do login, bloqueio).
+    this.renovarSessao = (req, res) => {
+      this.cookies.setAuthCookie(res, String(req.headers.authorization || "").slice(7));
+      res.status(204).end();
+    };
+
     this.eu = (req, res) => res.json({ authenticated: true, user: { id: req.usuario.id, nome: req.usuario.nome, email: req.usuario.email } });
 
     this.configuracao = (_req, res) => res.json({ googleOAuthConfigured: this.google.configurado });

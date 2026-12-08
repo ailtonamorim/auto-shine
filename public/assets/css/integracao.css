@@ -173,8 +173,13 @@ html[data-theme="light"] .admin-status-pending {
   color: var(--warning);
 }
 
-html[data-theme="light"] .btn-danger {
-  color: var(--danger);
+/* Botão de perigo no tema claro: fundo vermelho cheio e texto branco (antes o texto saía vermelho sobre vermelho). */
+html[data-theme="light"] .btn-danger,
+html[data-theme="light"] .btn-danger:hover {
+  color: #ffffff;
+}
+html[data-theme="light"] .btn-danger:hover {
+  background: color-mix(in srgb, var(--danger) 85%, #000000 15%);
 }
 
 html[data-theme="light"] .eyebrow,
@@ -772,6 +777,45 @@ html[data-theme="light"] .admin-finance-details summary {
 
 html[data-theme="light"] .admin-finance-details summary:hover {
   color: var(--blue-strong, var(--blue));
+}
+
+.partner-back-dashboard { margin: 0 0 12px; width: auto; }
+
+/* Dashboard do admin no tema claro: rótulos apagados, cards financeiros escuros e rankings brancos. */
+html[data-theme="light"] .admin-stat-card span,
+html[data-theme="light"] .admin-kpi-group-heading p,
+html[data-theme="light"] .admin-period-label,
+html[data-theme="light"] .admin-dashboard-range,
+html[data-theme="light"] .admin-finance-details,
+html[data-theme="light"] .admin-ranking-list li {
+  color: var(--admin-text);
+}
+html[data-theme="light"] .admin-rankings-panel h2,
+html[data-theme="light"] .admin-ranking-list strong,
+html[data-theme="light"] .admin-pending-card {
+  color: var(--admin-text-strong);
+}
+html[data-theme="light"] .admin-stat-card-finance {
+  background: linear-gradient(145deg, #e8f1ff, #f6f9ff);
+  border-color: rgba(47, 127, 255, 0.25);
+}
+html[data-theme="light"] .admin-stat-card-finance span,
+html[data-theme="light"] .admin-stat-card-finance small,
+html[data-theme="light"] .admin-stat-card-finance p {
+  color: var(--admin-text);
+}
+html[data-theme="light"] .admin-stat-card-finance strong {
+  color: var(--admin-text-strong);
+}
+html[data-theme="light"] .admin-ranking-list span {
+  color: #9a6700;
+}
+html[data-theme="light"] .admin-period-btn {
+  background: var(--admin-surface);
+  color: var(--admin-text);
+}
+html[data-theme="light"] .admin-period-btn:hover {
+  color: var(--admin-text-strong);
 }
 
 html[data-theme="light"] .report-dialog-success strong {

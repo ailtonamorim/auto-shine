@@ -85,6 +85,9 @@ class PerfilService {
   async atualizarDados(usuario, { nome, telefone } = {}) {
     if (!nomeValido(nome)) throw new HttpError(400, "Informe um nome válido com pelo menos 2 caracteres.");
     if (!telefoneValido(telefone)) throw new HttpError(400, "Telefone inválido. Use DDD + número com 10 ou 11 dígitos.");
+    if (this.usuarios.buscarOutroCom && await this.usuarios.buscarOutroCom("telefone", normalizarTelefone(telefone), usuario.id)) {
+      throw new HttpError(409, "Este telefone já está cadastrado em outra conta.");
+    }
     const atualizado = await this.usuarios.atualizar(Number(usuario.id), {
       nome: String(nome).trim(),
       telefone: normalizarTelefone(telefone),

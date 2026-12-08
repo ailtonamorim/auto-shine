@@ -29,7 +29,8 @@
     "test:reinicio": "node --test tests/reinicio-servidor.test.js",
     "test:moderacao": "node --test tests/moderacao-imagem.test.js",
     "test:auditoria": "node --test tests/auditoria.test.js",
-    "test:texto": "node --test tests/texto-improprio.test.js"
+    "test:texto": "node --test tests/texto-improprio.test.js",
+    "test:checklist": "node --test tests/ajustes-checklist.test.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"

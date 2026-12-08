@@ -79,7 +79,11 @@ class DenunciaService {
       if (!avaliacaoId) throw new HttpError(400, "Informe a avaliação denunciada.");
       const avaliacao = await this.avaliacoes.buscarPorId(avaliacaoId, { select: { id: true, lojaId: true } });
       if (!avaliacao) throw new HttpError(404, "Avaliação não encontrada.");
-      return { avaliacaoId: avaliacao.id, lojaId: avaliacao.lojaId };
+      // Mesma regra da denúncia de loja: só quem tem um agendamento na loja da avaliação.
+      if (!agendamentoId) throw new HttpError(400, "Para denunciar a avaliação, selecione um agendamento seu nesta loja.");
+      const agendamento = await this.agendamentos.buscarPrimeiro({ id: agendamentoId, usuarioId, lojaId: avaliacao.lojaId }, { select: { id: true } });
+      if (!agendamento) throw new HttpError(403, "Só é possível denunciar uma avaliação de uma loja em que você tem um agendamento.");
+      return { avaliacaoId: avaliacao.id, lojaId: avaliacao.lojaId, agendamentoId: agendamento.id };
     }
     if (!agendamentoId) throw new HttpError(400, "Informe o agendamento denunciado.");
     const agendamento = await this.agendamentos.buscarPrimeiro({ id: agendamentoId, usuarioId }, { select: { id: true, lojaId: true } });

@@ -1,7 +1,7 @@
 const express = require("express");
 const prisma = require("../config/database");
 const { autenticarUsuario } = require("../middlewares/auth");
-const { AvaliacaoRepository, LojaRepository, AgendamentoRepository, NotificacaoRepository } = require("../repositories");
+const { AvaliacaoRepository, LojaRepository, AgendamentoRepository, NotificacaoRepository, DenunciaRepository } = require("../repositories");
 const AvaliacaoService = require("../services/AvaliacaoService");
 const AvaliacaoController = require("../controllers/AvaliacaoController");
 
@@ -10,6 +10,7 @@ const controller = new AvaliacaoController(new AvaliacaoService({
   lojas: new LojaRepository(prisma),
   agendamentos: new AgendamentoRepository(prisma),
   notificacoes: new NotificacaoRepository(prisma),
+  denuncias: new DenunciaRepository(prisma),
 }));
 
 const router = express.Router();

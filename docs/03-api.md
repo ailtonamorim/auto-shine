@@ -35,6 +35,7 @@ Contados por IP + método + caminho, em memória (zeram quando o servidor reinic
 | GET | `/api/auth/me` | 👤 | — | Dados da sessão atual |
 | GET | `/api/auth/config` | 🌐 | — | Diz ao front se o login com Google está ativo |
 | POST | `/api/auth/logout` | 🌐 | `?papel=`, `?conta=` | Apaga o cookie da conta informada (um cookie por conta: outra conta aberta em outra aba continua logada) |
+| POST | `/api/auth/sessao`, `/api/auth/sessao-parceiro` | token do cliente / do parceiro | — | Renova o cookie das páginas a partir do token da aba. Chamado ao voltar para a aba: sair da mesma conta em outra aba não derruba esta. Não entra na auditoria |
 | GET | `/auth/google` | 🌐 | `?next=`, `?modo=cadastro`, `?parceiro=1`, `?cnpj=` | Inicia o login com Google |
 | GET | `/auth/google/callback` | 🌐 | — | Retorno do Google; redireciona com o token |
 | GET | `/auth/logout` | 🌐 | `?conta=` | Sai da conta de cliente informada e redireciona |

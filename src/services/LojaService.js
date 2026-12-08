@@ -41,8 +41,10 @@ class LojaService {
    * @param {object} deps.agenda funções de agenda (montarDisponibilidadeLoja, comAgendaBloqueada)
    * @param {Function} deps.excluirLoja remove a loja e os dados ligados a ela
    */
-  constructor({ lojas, servicos, agendamentos, agenda, excluirLoja, imagemModerada = imagemModeradaPadrao }) {
+  constructor({ lojas, servicos, agendamentos, agenda, excluirLoja, imagemModerada = imagemModeradaPadrao, consultarCnpj = null }) {
     this.imagemModerada = imagemModerada;
+    // Consulta à Receita (BrasilAPI). Sem ela (testes), valem só os dígitos verificadores.
+    this.consultarCnpj = consultarCnpj;
     this.lojas = lojas;
     this.servicos = servicos;
     this.agendamentos = agendamentos;
@@ -109,6 +111,14 @@ class LojaService {
     if (!cnpjTemDigitoValido(cnpj)) throw new HttpError(400, "CNPJ da loja inválido.");
     const emUso = await this.lojas.buscarPrimeiro({ cnpj, donoId: { not: donoId }, ...(lojaId ? { id: { not: lojaId } } : {}) });
     if (emUso) throw new HttpError(409, "Este CNPJ já pertence a uma loja de outro parceiro.");
+    if (this.consultarCnpj) {
+      let consulta = null;
+      try { consulta = await this.consultarCnpj(cnpj); } catch (err) {
+        // BrasilAPI fora do ar: não trava o cadastro (os dígitos já foram conferidos).
+        console.warn(`Aviso: não foi possível consultar o CNPJ da loja na BrasilAPI: ${err.message}`);
+      }
+      if (consulta && consulta.valido === false) throw new HttpError(400, "CNPJ da loja não encontrado na Receita Federal.");
+    }
     return cnpj;
   }
 

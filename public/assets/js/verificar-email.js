@@ -14,9 +14,14 @@ function initVerificarEmailPage() {
   const feedback = el("email-feedback");
   const chaveEmail = () => `autoshine:verificar:${tipo.value}`;
 
+  // Erros e confirmações aparecem no aviso padrão do sistema (popup no canto);
+  // na linha da página fica só o "Processando…".
   function message(text, error = false) {
-    feedback.textContent = text;
     feedback.setAttribute("role", error ? "alert" : "status");
+    if (text === "Processando…") { feedback.textContent = text; return; }
+    feedback.textContent = "";
+    if (text && typeof notify === "function") notify(text, error ? "error" : "success");
+    else feedback.textContent = text || "";
   }
   function sync() {
     el("email-login-link").href = `cadastro.html?perfil=${tipo.value === "dono" ? "empresa" : "cliente"}&mode=login`;

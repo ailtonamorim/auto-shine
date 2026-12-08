@@ -81,7 +81,7 @@ function textoPhoton(p) {
 async function consultarPhoton(caminho, parametros) {
   const url = new URL(`https://photon.komoot.io/${caminho}`);
   Object.entries(parametros).forEach(([k, v]) => url.searchParams.set(k, String(v)));
-  const resposta = await fetch(url, { headers: { "User-Agent": geocodingUserAgent }, signal: AbortSignal.timeout(10000) });
+  const resposta = await fetch(url, { headers: { "User-Agent": geocodingUserAgent }, signal: AbortSignal.timeout(6000) });
   if (!resposta.ok) throw new Error(`Photon respondeu ${resposta.status}`);
   return (await resposta.json()).features || [];
 }
@@ -106,23 +106,65 @@ async function reversoPhoton(latitude, longitude) {
   };
 }
 
-/** Nominatim primeiro; se ele recusar ou falhar, Photon. */
-async function comReserva(principal, reserva, nome) {
-  try {
-    const resultado = await principal();
-    if (!Array.isArray(resultado) || resultado.length) return resultado;
-  } catch (err) {
-    console.warn(`Aviso: ${nome} pelo Nominatim falhou (${err.message}); usando o Photon.`);
+// Respostas recentes ficam em memória: o mesmo endereço (ou ponto) não é consultado de novo.
+const CACHE_GEO_MS = 24 * 60 * 60 * 1000;
+const CACHE_GEO_MAX = 500;
+const cacheGeo = new Map();
+function lerCacheGeo(chave) {
+  const item = cacheGeo.get(chave);
+  if (!item || Date.now() - item.em > CACHE_GEO_MS) { cacheGeo.delete(chave); return undefined; }
+  return item.valor;
+}
+function gravarCacheGeo(chave, valor) {
+  if (cacheGeo.size >= CACHE_GEO_MAX) cacheGeo.delete(cacheGeo.keys().next().value);
+  cacheGeo.set(chave, { valor, em: Date.now() });
+}
+
+const temResultado = (r) => r && (!Array.isArray(r) || r.length > 0);
+// O Nominatim costuma recusar servidores de nuvem (como o do Render). Depois de uma recusa,
+// ele fica de fora por 10 minutos e a consulta vai direto ao Photon.
+let nominatimFalhouEm = 0;
+const PAUSA_NOMINATIM_MS = 10 * 60 * 1000;
+
+/**
+ * Consulta Nominatim e Photon ao mesmo tempo e usa a primeira resposta com resultado
+ * (antes era um depois do outro: uma recusa do Nominatim custava até 8 s de espera).
+ */
+async function comReserva(principal, reserva, nome, chave) {
+  const doCache = chave ? lerCacheGeo(chave) : undefined;
+  if (doCache !== undefined) return doCache;
+  const usarNominatim = Date.now() - nominatimFalhouEm > PAUSA_NOMINATIM_MS;
+  const tentativas = [];
+  if (usarNominatim) {
+    tentativas.push(principal().then((r) => { if (!temResultado(r)) throw new Error("sem resultado"); return r; }, (err) => {
+      // Só uma falha de verdade (recusa, erro, tempo esgotado) tira o Nominatim por um tempo.
+      nominatimFalhouEm = Date.now();
+      console.warn(`Aviso: ${nome} pelo Nominatim falhou (${err.message}); usando o Photon.`);
+      throw err;
+    }));
   }
-  return reserva();
+  const photon = reserva();
+  tentativas.push(photon.then((r) => { if (!temResultado(r)) throw new Error("sem resultado"); return r; }));
+  let resultado;
+  try {
+    resultado = await Promise.any(tentativas);
+  } catch {
+    // Nenhum serviço achou: devolve a resposta vazia do Photon (ou repassa o erro dele).
+    resultado = await photon;
+  }
+  if (chave && temResultado(resultado)) gravarCacheGeo(chave, resultado);
+  return resultado;
 }
 
 async function consultarGeocodingNominatim(endereco) {
-  return comReserva(() => geocodificarSoNominatim(endereco), () => geocodificarPhoton(endereco), "geocodificação");
+  const chave = `g:${String(endereco).trim().toLowerCase()}`;
+  return comReserva(() => geocodificarSoNominatim(endereco), () => geocodificarPhoton(endereco), "geocodificação", chave);
 }
 
 async function consultarReverseGeocodingNominatim(latitude, longitude) {
-  return comReserva(() => reversoSoNominatim(latitude, longitude), () => reversoPhoton(latitude, longitude), "endereço por coordenadas");
+  // ~11 m de precisão na chave: cliques quase no mesmo ponto reaproveitam a resposta.
+  const chave = `r:${Number(latitude).toFixed(4)},${Number(longitude).toFixed(4)}`;
+  return comReserva(() => reversoSoNominatim(latitude, longitude), () => reversoPhoton(latitude, longitude), "endereço por coordenadas", chave);
 }
 
 async function geocodificarSoNominatim(endereco) {
@@ -131,7 +173,7 @@ async function geocodificarSoNominatim(endereco) {
   url.searchParams.set("limit", "5");
   url.searchParams.set("addressdetails", "1");
   url.searchParams.set("q", endereco);
-  const resposta = await fetch(url, { headers: { "User-Agent": geocodingUserAgent, "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.6" }, signal: AbortSignal.timeout(8000) });
+  const resposta = await fetch(url, { headers: { "User-Agent": geocodingUserAgent, "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.6" }, signal: AbortSignal.timeout(5000) });
   if (!resposta.ok) throw new Error(`Nominatim respondeu ${resposta.status}`);
   const dados = await resposta.json();
   return dados
@@ -146,7 +188,7 @@ async function reversoSoNominatim(latitude, longitude) {
   url.searchParams.set("lon", String(longitude));
   url.searchParams.set("zoom", "18");
   url.searchParams.set("addressdetails", "1");
-  const resposta = await fetch(url, { headers: { "User-Agent": geocodingUserAgent, "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.6" }, signal: AbortSignal.timeout(8000) });
+  const resposta = await fetch(url, { headers: { "User-Agent": geocodingUserAgent, "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.6" }, signal: AbortSignal.timeout(5000) });
   if (!resposta.ok) throw new Error(`Nominatim respondeu ${resposta.status}`);
   const dados = await resposta.json();
   const a = dados.address || {};

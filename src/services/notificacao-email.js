@@ -66,8 +66,30 @@ function montarEmailLoja(notificacao, { link }) {
   return { assunto, texto, html };
 }
 
+// Ação do admin sobre a conta ou a loja (edição, bloqueio, suspensão, reativação, exclusão).
+function montarEmailAcaoAdmin(notificacao, { link }) {
+  const p = notificacao.payload || {};
+  const cliente = notificacao.destinatarioTipo === 'CLIENTE';
+  const nome = p.destinatarioNome || (cliente ? 'Cliente' : 'Parceiro');
+  const titulo = p.titulo || 'Atualização na sua conta';
+  const mensagem = p.mensagem || 'A equipe AutoShine fez uma alteração na sua conta.';
+  const assunto = `${titulo}${p.loja?.nome ? ` — ${p.loja.nome}` : ''}`;
+  const botao = cliente ? 'Abrir o AutoShine' : 'Abrir painel do parceiro';
+  const rodape = 'Em caso de dúvida, responda a este e-mail ou fale com o suporte do AutoShine.';
+  const texto = [`Olá, ${nome}!`, '', mensagem, '', `${botao}: ${link}`, '', rodape].join('\n');
+  const html = `<div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#1d2433">
+    <h2 style="margin:0 0 12px">${escapeHtml(titulo)}</h2>
+    <p>Olá, <strong>${escapeHtml(nome)}</strong>!</p>
+    <p>${escapeHtml(mensagem)}</p>
+    <a href="${escapeHtml(link)}" style="display:inline-block;margin:20px 0;padding:12px 28px;background:#2f7fff;color:#fff;border-radius:8px;text-decoration:none;font-weight:600">${escapeHtml(botao)}</a>
+    <p style="font-size:12px;color:#7a8191">${escapeHtml(rodape)}</p>
+    <p style="font-size:12px;color:#7a8191">AutoShine — LavaJá</p></div>`;
+  return { assunto, texto, html };
+}
+
 function montarEmailNotificacao(notificacao, { link }) {
   if (notificacao.tipo === 'LOJA_APROVADA') return montarEmailLoja(notificacao, { link });
+  if (notificacao.payload?.acaoAdmin) return montarEmailAcaoAdmin(notificacao, { link });
   const p = notificacao.payload || {}, tipo = notificacao.tipo, dest = notificacao.destinatarioTipo;
   const [titulo, abertura] = textos(tipo, dest, p);
   const nome = p.destinatarioNome || (dest === 'CLIENTE' ? 'Cliente' : 'Parceiro');

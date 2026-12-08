@@ -14,6 +14,7 @@ const AdminAuthService = require("../services/admin/AdminAuthService");
 const AdminDashboardService = require("../services/admin/AdminDashboardService");
 const AdminLojaService = require("../services/admin/AdminLojaService");
 const AdminContaService = require("../services/admin/AdminContaService");
+const AvisosAdmin = require("../services/admin/avisos-admin");
 const AdminAgendamentoService = require("../services/admin/AdminAgendamentoService");
 const AdminModeracaoService = require("../services/admin/AdminModeracaoService");
 const DefesaDenunciaService = require("../services/DefesaDenunciaService");
@@ -39,8 +40,10 @@ const admin = new AdminController({
   dashboardService: new AdminDashboardService({ relatorios: repos.relatorios, comissaoPercent }),
   cookies: { setAuthCookie },
 });
-const lojas = new AdminLojaController(new AdminLojaService({ ...repos, bloquearAgenda }));
-const contas = new AdminContaController(new AdminContaService({ ...repos, excluirLoja: deletarLojaComRelacionados }));
+// E-mail (e sininho do parceiro) a cada ação do admin sobre contas e lojas.
+const avisos = new AvisosAdmin(repos);
+const lojas = new AdminLojaController(new AdminLojaService({ ...repos, bloquearAgenda, avisos }));
+const contas = new AdminContaController(new AdminContaService({ ...repos, excluirLoja: deletarLojaComRelacionados, avisos }));
 const agendamentos = new AdminAgendamentoController(new AdminAgendamentoService({ ...repos, comAgendaBloqueada, enfileirarNotificacoes, sincronizarExpirados }));
 const moderacao = new AdminModeracaoController({
   moderacaoService: new AdminModeracaoService(repos),

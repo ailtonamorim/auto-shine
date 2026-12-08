@@ -92,6 +92,8 @@ const METODOS_DE_ESCRITA = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /** Ação, entidade e id do item a partir do método e da rota; null se o pedido não é auditado. */
 function identificarAcao(metodo, rota) {
+  // Renovação automática do cookie ao voltar para a aba: não é uma ação do usuário.
+  if (metodo === "POST" && /^\/api\/auth\/sessao(-parceiro)?$/.test(rota)) return null;
   for (const [m, padrao, acao, entidade] of ACOES) {
     if (m !== metodo) continue;
     const achou = rota.match(padrao);

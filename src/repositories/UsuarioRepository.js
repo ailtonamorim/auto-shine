@@ -14,6 +14,12 @@ class UsuarioRepository extends BaseRepository {
     return this.buscarPrimeiro({ OR: [{ email }, { cpf }] });
   }
 
+  /** Outro cliente (que não seja `excetoId`) com este campo: e-mail, CPF ou telefone não se repetem. */
+  buscarOutroCom(campo, valor, excetoId = null) {
+    if (!valor) return null;
+    return this.buscarPrimeiro({ [campo]: valor, ...(excetoId ? { NOT: { id: Number(excetoId) } } : {}) });
+  }
+
   /** Apaga o cliente e desvincula reservas, avaliações e denúncias, que ficam como histórico. */
   excluirMantendoHistorico(id) {
     const db = this.prisma;

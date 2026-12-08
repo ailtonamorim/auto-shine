@@ -3593,9 +3593,15 @@ select.is-valid {
   color: var(--danger);
 }
 
+/* Barra de rolagem horizontal em cima da tabela (girar o contêiner e a tabela
+   de volta põe a barra no topo sem mudar a ordem das linhas). */
 .admin-table-wrap {
   overflow-x: auto;
   padding: 0;
+  transform: rotateX(180deg);
+}
+.admin-table-wrap > * {
+  transform: rotateX(180deg);
 }
 
 .admin-table {

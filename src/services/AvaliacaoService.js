@@ -2,10 +2,14 @@ const HttpError = require("../core/HttpError");
 const { fotoAvaliacaoValida } = require("../utils/validators");
 const { imagemModerada: imagemModeradaPadrao } = require("../utils/imagem");
 
+// Denúncia concluída (inclusive com os nomes antigos dos status).
+const STATUS_DENUNCIA_CONCLUIDA = ["procedente", "rejeitada", "resolvida", "arquivada"];
+
 /** Regras das avaliações feitas pelos clientes. */
 class AvaliacaoService {
-  constructor({ avaliacoes, lojas, agendamentos, notificacoes, imagemModerada = imagemModeradaPadrao }) {
+  constructor({ avaliacoes, lojas, agendamentos, notificacoes, denuncias = null, imagemModerada = imagemModeradaPadrao }) {
     this.imagemModerada = imagemModerada;
+    this.denuncias = denuncias;
     this.avaliacoes = avaliacoes;
     this.notificacoes = notificacoes;
     this.lojas = lojas;
@@ -28,6 +32,15 @@ class AvaliacaoService {
     if (!loja) throw new HttpError(404, "Loja não encontrada.");
     const existente = await this.avaliacoes.buscarDoUsuarioNaLoja(Number(lojaId), usuarioId);
     if (existente) throw new HttpError(409, "Voce ja avaliou este estabelecimento.");
+    // Quem denunciou a loja não a avalia enquanto a denúncia estiver em andamento:
+    // a mesma reclamação não vira também uma nota ruim. Concluída a denúncia, a avaliação volta a valer.
+    if (this.denuncias) {
+      const denunciaAberta = await this.denuncias.buscarPrimeiro(
+        { tipo: "loja", lojaId: Number(lojaId), usuarioId, status: { notIn: STATUS_DENUNCIA_CONCLUIDA } },
+        { select: { id: true } },
+      );
+      if (denunciaAberta) throw new HttpError(409, "Você denunciou esta loja e a denúncia ainda está em análise. A avaliação fica liberada quando a denúncia for concluída.");
+    }
     const agendamentoFinalizado = await this.agendamentos.buscarPrimeiro(
       { lojaId: Number(lojaId), usuarioId, status: "finalizado", avaliacao: null },
       { orderBy: { createdAt: "desc" }, select: { id: true } },

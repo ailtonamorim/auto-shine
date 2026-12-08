@@ -64,7 +64,7 @@ async function enfileirarNotificacoes(tx, { agendamentoId, evento = 'alteracao',
   const eventoId = `agendamento:${ag.id}:rev:${ag.revisao ?? 0}`;
   const base = {
     agendamentoId: ag.id, revisao: ag.revisao ?? 0,
-    loja: { nome: ag.lojaNome || ag.loja?.nome || 'Estabelecimento', endereco: ag.loja?.endereco || null },
+    loja: { nome: ag.loja?.nome || ag.lojaNome || 'Estabelecimento', endereco: ag.loja?.endereco || null },
     servico: ag.servicoNome || ag.servico?.nome || 'Serviço',
     cliente: { nome: ag.usuario?.nome || ag.nomeCliente || 'Cliente' },
     data: ag.data, hora: ag.hora, status: ag.status, veiculo: ag.veiculo, formaPagamento: ag.formaPagamento ?? null,

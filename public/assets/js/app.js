@@ -166,6 +166,53 @@ document.addEventListener("input", (event) => {
   if (event.target?.id === "partner-shop-cnpj") event.target.value = formatarCnpjCampo(event.target.value);
 });
 
+/**
+ * CNPJ da loja: confere os dígitos ao sair do campo e consulta a Receita (BrasilAPI) pelo
+ * servidor. Guarda o resultado de cada número para o botão "Próximo" não consultar de novo.
+ * Resultado: "valido", "invalido" (dígitos errados ou não existe na Receita) ou "sem-consulta".
+ */
+const resultadoCnpjLoja = new Map();
+async function validarCnpjLoja(campo, { avisar = true } = {}) {
+  const cnpj = String(campo?.value || "").replace(/\D/g, "");
+  const msg = document.getElementById("partner-shop-cnpj-msg");
+  const mostrar = (texto, estado) => {
+    if (!msg) return;
+    msg.textContent = texto;
+    msg.className = `empty-copy validation-msg${estado ? ` is-${{ error: "invalid", success: "valid", warning: "warning" }[estado]}` : ""}`;
+  };
+  if (!cnpj) { mostrar("", ""); return null; }
+  if (!cnpjValidoNoNavegador(cnpj)) {
+    mostrar("CNPJ inválido: confira os números.", "error");
+    return "invalido";
+  }
+  if (resultadoCnpjLoja.has(cnpj)) {
+    const salvo = resultadoCnpjLoja.get(cnpj);
+    mostrar(salvo.texto, salvo.estado);
+    return salvo.resultado;
+  }
+  mostrar("Consultando o CNPJ na Receita Federal...", "");
+  let resultado = "sem-consulta", texto = "CNPJ com dígitos válidos. A consulta à Receita está indisponível agora.", estado = "warning";
+  try {
+    const res = await fetch(`/api/validacoes/cnpj/${cnpj}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.valido === false) {
+      resultado = "invalido"; estado = "error";
+      texto = data.mensagem || "CNPJ não encontrado na Receita Federal.";
+    } else if (data.origem === "brasilapi") {
+      resultado = "valido"; estado = "success";
+      const nome = data.dados?.nomeFantasia || data.dados?.razaoSocial;
+      texto = `CNPJ encontrado na Receita${nome ? `: ${nome}` : ""}${data.dados?.situacao ? ` (${String(data.dados.situacao).toLowerCase()})` : ""}.`;
+    }
+  } catch { /* sem conexão com a consulta: fica "sem-consulta" */ }
+  resultadoCnpjLoja.set(cnpj, { resultado, texto, estado });
+  if (String(campo.value).replace(/\D/g, "") === cnpj) mostrar(texto, estado);
+  if (avisar && resultado === "invalido") notify(texto, "error");
+  return resultado;
+}
+document.addEventListener("focusout", (event) => {
+  if (event.target?.id === "partner-shop-cnpj") validarCnpjLoja(event.target, { avisar: false });
+});
+
 /** Dígitos verificadores do CNPJ (a consulta à Receita é feita no servidor). */
 function cnpjValidoNoNavegador(cnpj) {
   if (!/^\d{14}$/.test(cnpj) || /^(\d)\1{13}$/.test(cnpj)) return false;
@@ -1173,10 +1220,10 @@ function initializeReportActions() {
 
   function openReportDialog({ isReview, label, payload, trigger, bookings = [] }) {
     if (reportSending) return;
-    // Denúncia de loja fica ligada a um agendamento do cliente nela.
-    bookingField?.classList.toggle("hidden", isReview);
+    // Denúncia de loja ou de avaliação fica ligada a um agendamento do cliente na loja.
+    bookingField?.classList.toggle("hidden", !bookings.length);
     if (bookingSelect) {
-      bookingSelect.innerHTML = isReview ? "" : bookings.map((ag) => `<option value="${ag.id}">${escapeHtml(`${bookingDateLabel(ag.data)} às ${ag.hora} · ${ag.servicoNome || ag.servico?.nome || "Serviço"} · ${ag.status}`)}</option>`).join("");
+      bookingSelect.innerHTML = bookings.map((ag) => `<option value="${ag.id}">${escapeHtml(`${bookingDateLabel(ag.data)} às ${ag.hora} · ${ag.servicoNome || ag.servico?.nome || "Serviço"} · ${ag.status}`)}</option>`).join("");
     }
     reportPayload = payload;
     lastFocusedButton = trigger || null;
@@ -1213,7 +1260,7 @@ function initializeReportActions() {
     if (!reportPayload || reportSending) return;
     const motivo = reasonSelect?.value.trim() || "";
     const detalhes = detailsInput?.value.trim() || "";
-    if (reportPayload.tipo === "loja") reportPayload.agendamentoId = Number(bookingSelect?.value) || undefined;
+    reportPayload.agendamentoId = Number(bookingSelect?.value) || undefined;
     if (motivo.length < 4) {
       setReportFeedback("Selecione um motivo para continuar.", "error");
       reasonSelect?.focus();
@@ -1259,15 +1306,17 @@ function initializeReportActions() {
     const isReview = Boolean(reportButton.dataset.reportReview);
     const lojaId = Number(reportButton.dataset.reportShop || 0);
     let bookings = [];
-    if (!isReview) {
-      // Só denuncia a loja quem tem (ou teve) um agendamento nela.
+    {
+      // Só denuncia (a loja ou uma avaliação dela) quem tem ou teve um agendamento nela.
       try {
         const res = await userFetch("/api/agendamentos/me");
         const data = await res.json();
         bookings = (data.agendamentos || []).filter((ag) => Number(ag.lojaId ?? ag.loja?.id) === lojaId);
       } catch { bookings = []; }
       if (!bookings.length) {
-        notify("Só é possível denunciar uma loja em que você tem um agendamento. Para contar sua experiência a outros clientes, deixe uma avaliação.", "warning");
+        notify(isReview
+          ? "Só é possível denunciar uma avaliação de uma loja em que você tem um agendamento."
+          : "Só é possível denunciar uma loja em que você tem um agendamento. Para contar sua experiência a outros clientes, deixe uma avaliação.", "warning");
         return;
       }
     }
@@ -1470,7 +1519,7 @@ function initUseLocation() {
         locationButton.textContent = "Minha localização";
         updateHomeLocationStatus("Não foi possível acessar sua localização agora. Verifique a permissão do navegador.");
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 300000 },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 },
     );
   });
 }
@@ -1711,12 +1760,10 @@ function buildHomeCard(loja) {
       <p class="shop-address">&#128205; ${safeAddress}</p>
       <p class="shop-distance" data-shop-distance hidden></p>
       <div class="shop-card-actions">
-        <button type="button" class="btn btn-secondary" data-shop-preview aria-haspopup="dialog" aria-expanded="false" aria-controls="shop-service-preview" aria-label="Ver serviços de ${safeName}">Ver serviços</button>
         <a class="btn btn-secondary" href="${profileUrl}">Ver serviços</a>
       </div>
     </div>
   `;
-  getShopPreviewController().register(article, loja);
   return article;
 }
 
@@ -1889,7 +1936,7 @@ function bookingCardHtml(ag, role) {
   const unread = bookingUnread(ag,role);
   const regras = ag.regras || {};
   return `<article class="${role === 'parceiro' ? 'booking-received-item' : 'user-booking-card'} booking-summary-card" data-booking-card="${ag.id}">
-    <div class="booking-item-head"><div><h3>${escapeHtml(ag.lojaNome || ag.loja?.nome || 'Lava-jato')}</h3><p>${escapeHtml(bookingServiceName(ag))}</p></div><span class="booking-status-badge ${statusClass}">${escapeHtml(ag.status === 'expirado' ? 'Expirado' : ag.status || 'pendente')}</span></div>
+    <div class="booking-item-head"><div><h3>${escapeHtml(ag.loja?.nome || ag.lojaNome || 'Lava-jato')}</h3><p>${escapeHtml(bookingServiceName(ag))}</p></div><span class="booking-status-badge ${statusClass}">${escapeHtml(ag.status === 'expirado' ? 'Expirado' : ag.status || 'pendente')}</span></div>
     ${ag.status === 'expirado' ? '<p class="booking-update-notice">Expirado automaticamente: o estabelecimento não confirmou antes do horário marcado. Para reservar outro horário, faça um novo agendamento.</p>' : ''}
     ${ag.status === 'pendente' && active ? '<p class="empty-copy">Aguardando confirmação do estabelecimento. Sem confirmação até o horário marcado, este agendamento expira automaticamente.</p>' : ''}
     ${ag.regras?.expiracaoPendente ? '<p class="booking-update-notice">O prazo de confirmação terminou. Atualize a lista para consultar o encerramento automático.</p>' : ''}
@@ -1957,9 +2004,10 @@ function createBookingListController(list, role, onLoad = () => {}) {
   list.before(toolbar);
   const message = toolbar.querySelector('p');
   if (role === 'parceiro') toolbar.before(pickupCodeForm(() => load()));
-  // Parceiro: filtro por situação e busca por cliente, logo abaixo do código de retirada.
+  // Filtro por situação e busca: o parceiro busca pelo cliente; o cliente, pela loja ou pelo serviço.
   let filtroSituacao = 'todos', buscaCliente = '';
-  if (role === 'parceiro') {
+  {
+    const ehParceiro = role === 'parceiro';
     const filtros = document.createElement('div');
     filtros.className = 'booking-filters';
     filtros.innerHTML = `<div class="field"><label for="booking-filter-status">Situação</label>
@@ -1971,8 +2019,8 @@ function createBookingListController(list, role, onLoad = () => {}) {
           <option value="cancelado">Cancelados (com motivo)</option>
           <option value="finalizado">Finalizados</option>
         </select></div>
-      <div class="field"><label for="booking-filter-search">Buscar cliente</label>
-        <input id="booking-filter-search" type="search" placeholder="Nome ou e-mail do cliente" autocomplete="off" /></div>`;
+      <div class="field"><label for="booking-filter-search">${ehParceiro ? 'Buscar cliente' : 'Buscar agendamento'}</label>
+        <input id="booking-filter-search" type="search" placeholder="${ehParceiro ? 'Nome ou e-mail do cliente' : 'Loja, serviço ou data (ex.: 09/12)'}" autocomplete="off" /></div>`;
     toolbar.before(filtros);
     filtros.querySelector('select').addEventListener('change', (e) => { filtroSituacao = e.target.value; render(); });
     filtros.querySelector('input').addEventListener('input', (e) => { buscaCliente = textoBusca(e.target.value).trim(); render(); });
@@ -1980,6 +2028,9 @@ function createBookingListController(list, role, onLoad = () => {}) {
   function passaNoFiltro(ag) {
     if (filtroSituacao === 'alterado' ? !(ag.alteracoes || []).length : filtroSituacao !== 'todos' && ag.status !== filtroSituacao) return false;
     if (!buscaCliente) return true;
+    if (role !== 'parceiro') {
+      return textoBusca(`${ag.loja?.nome || ''} ${ag.lojaNome || ''} ${bookingServiceName(ag)} ${bookingDateLabel(ag.data)} ${ag.hora || ''}`).includes(buscaCliente);
+    }
     return textoBusca(`${ag.usuario?.nome || ''} ${ag.nomeCliente || ''} ${ag.usuario?.email || ''} ${ag.emailCliente || ''}`).includes(buscaCliente);
   }
   function render() {
@@ -2247,7 +2298,18 @@ async function initPartnerPage() {
       if (active) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     });
-    tabPanels.forEach((p) => p.classList.toggle("hidden", p.dataset.partnerPanel !== name));
+    tabPanels.forEach((p) => {
+      p.classList.toggle("hidden", p.dataset.partnerPanel !== name);
+      // Atalho de volta: quem sai da visão geral (menu lateral) volta com um clique.
+      if (p.dataset.partnerPanel !== "dashboard" && !p.querySelector(":scope > .partner-back-dashboard")) {
+        const voltar = document.createElement("button");
+        voltar.type = "button";
+        voltar.className = "btn btn-ghost partner-back-dashboard";
+        voltar.dataset.goTab = "dashboard";
+        voltar.textContent = "← Voltar ao dashboard";
+        p.prepend(voltar);
+      }
+    });
     syncShopView();
   }
 
@@ -2652,7 +2714,7 @@ async function initPartnerPage() {
             const pendingDuration = active.some(booking => !booking.duracaoMinutos && !booking.duracaoAgendaMinutos);
             const label = pendingDuration ? 'Duração pendente: novas reservas suspensas' : blocked ? 'Bloqueado para novas reservas' : `${active.length}/${capacity} vagas ocupadas`;
             const className = pendingDuration || blocked || active.length >= capacity ? 'is-busy' : 'is-free';
-            const detail = active.length ? active.map(booking => `${escapeHtml(booking.nomeCliente || booking.usuario?.nome || 'Cliente')} - ${escapeHtml(bookingServiceName(booking))}`).join('; ') : 'Sem atendimento neste instante';
+            const detail = active.length ? active.map(booking => `${escapeHtml(booking.usuario?.nome || booking.nomeCliente || 'Cliente')} - ${escapeHtml(bookingServiceName(booking))}`).join('; ') : 'Sem atendimento neste instante';
             return `
               <li class="owner-timeline-item ${className}">
                 <span class="owner-timeline-hour">${escapeHtml(hora)}</span>
@@ -2942,6 +3004,9 @@ async function initPartnerPage() {
     resetScheduleFields();
     if (photoFileInput) photoFileInput.value = "";
     if (coverFileInput) coverFileInput.value = "";
+    // form.reset() não limpa campo oculto preenchido por código: sem isto, a nova loja
+    // herdava a foto e a capa da loja editada antes (e a publicação era recusada).
+    ["partner-photo", "partner-cover"].forEach((id) => { const campo = document.getElementById(id); if (campo) campo.value = ""; });
     if (paymentsInput) paymentsInput.value = "Pix, Cartão, Dinheiro";
     if (cancellationPolicyInput) cancellationPolicyInput.value = "Cancelamentos e reagendamentos podem ser feitos até 2 horas antes do horário marcado.";
     if (galleryInput) galleryInput.value = "";
@@ -3612,7 +3677,7 @@ async function initPartnerPage() {
         }
       },
       () => setPartnerFeedback(geocodeFeedback, "Não foi possível capturar sua localização agora.", "invalid"),
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 },
     );
   });
 
@@ -4025,7 +4090,7 @@ async function initPartnerPage() {
     wizardGoToStep = goToStep;
 
     form.querySelectorAll("[data-wizard-next]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", async () => {
         const step = parseInt(btn.dataset.wizardNext);
         if (step === 1) {
           const nome = (document.getElementById("partner-shop-name")?.value || "").trim();
@@ -4035,6 +4100,12 @@ async function initPartnerPage() {
           const cnpjLoja = (document.getElementById("partner-shop-cnpj")?.value || "").replace(/\D/g, "");
           if (cnpjLoja ? !cnpjValidoNoNavegador(cnpjLoja) : !form.dataset.editingShopId) {
             notify(cnpjLoja ? "CNPJ da loja inválido. Confira os números." : "Informe o CNPJ da loja.", "error");
+            document.getElementById("partner-shop-cnpj")?.focus();
+            return;
+          }
+          // Consulta na Receita (BrasilAPI): CNPJ que não existe não avança. Se a consulta
+          // estiver fora do ar, os dígitos válidos bastam (o servidor confere de novo).
+          if (cnpjLoja && await validarCnpjLoja(document.getElementById("partner-shop-cnpj")) === "invalido") {
             document.getElementById("partner-shop-cnpj")?.focus();
             return;
           }
@@ -4207,6 +4278,9 @@ async function initPartnerPage() {
       }
       if (isMain) {
         try { const dt = new DataTransfer(); dt.items.add(file); photoFileInput.files = dt.files; } catch (e) {}
+        // A foto nova substitui a anterior: o endereço antigo não segue junto na publicação.
+        const fotoAnterior = document.getElementById("partner-photo");
+        if (fotoAnterior && !form.dataset.editingShopId) fotoAnterior.value = "";
       }
       const reader = new FileReader();
       reader.onload = (ev) => {
@@ -4611,16 +4685,9 @@ async function initOwnerRegisterPage() {
   if (googleLoginBtn) googleLoginBtn.addEventListener("click", () => {
     window.location.href = "/auth/google?parceiro=1&modo=login&next=cadastro-dono.html";
   });
-  // "Cadastrar com Google" cria a conta; o CNPJ é opcional (cada loja informa o seu).
+  // "Cadastrar com Google" cria a conta sem CNPJ: cada loja informa o seu.
   if (googleRegisterBtn) googleRegisterBtn.addEventListener("click", () => {
-    const campoCnpj = document.getElementById("owner-register-cnpj");
-    const cnpj = (campoCnpj?.value || "").replace(/\D/g, "");
-    if (cnpj && !cnpjValidoNoNavegador(cnpj)) {
-      notify("O CNPJ informado é inválido. Corrija ou deixe o campo vazio.", "error");
-      campoCnpj?.focus();
-      return;
-    }
-    window.location.href = `/auth/google?parceiro=1&modo=cadastro${cnpj ? `&cnpj=${cnpj}` : ""}&next=cadastro-dono.html`;
+    window.location.href = "/auth/google?parceiro=1&modo=cadastro&next=cadastro-dono.html";
   });
 
   // Tratar retorno do callback Google
@@ -4658,10 +4725,8 @@ async function initOwnerRegisterPage() {
 
   if (handleGoogleCallback()) return;
 
-  // Se ja esta logado como dono, vai direto para o painel
-  if (getDonoFromToken()) {
-    return;
-  }
+  // O formulário de cadastro funciona mesmo com um parceiro logado em outra aba:
+  // antes, sair daqui deixava o botão sem ação e a página recarregava ao enviar.
 
   // Login é tratado pelo initPartnerPage() que tem acesso ao showManagementArea
 
@@ -5575,7 +5640,7 @@ async function initMapInteractions() {
             "Não foi possível capturar sua localização. Verifique as permissões.";
           resolve(false);
         },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 },
       );
     });
   }
@@ -6805,8 +6870,9 @@ function iniciarBuscaAdmin() {
   document.querySelectorAll("[data-admin-section]").forEach((secao) => {
     if (secao.hasAttribute("data-sem-busca")) return; // aba com filtros próprios no servidor (Auditoria)
     const tabela = secao.querySelector(".admin-table");
-    const rankings = [...secao.querySelectorAll(".admin-ranking-list")];
-    if (!tabela && !rankings.length) return;
+    // O dashboard (rankings) não tem busca: só as abas com tabela.
+    const rankings = [];
+    if (!tabela) return;
     const nomeSecao = secao.dataset.adminSection;
 
     // Campos: colunas da tabela (inclui "Ações": busca pelo botão disponível) ou os rankings do dashboard.
@@ -7775,7 +7841,7 @@ async function initAdminPage() {
       bookingsTbody.innerHTML = agendamentos.length ? agendamentos.map((item) => `
         <tr>
           <td><strong>${escapeHtml(item.usuario?.nome || item.nomeCliente || "Cliente")}</strong><p class="empty-copy">${escapeHtml(item.usuario?.email || item.emailCliente || "-")}</p></td>
-          <td>${escapeHtml(item.lojaNome || item.loja?.nome || "-")}</td>
+          <td>${escapeHtml(item.loja?.nome || item.lojaNome || "-")}</td>
           <td>${escapeHtml(bookingServiceName(item))}<p class="empty-copy">${escapeHtml(bookingPriceLabel(item))} · ${escapeHtml(bookingDurationLabel(item))}</p></td>
           <td>${escapeHtml(item.data)} ${escapeHtml(item.hora)}</td>
           <td>${statusBadge(item.status)}</td>

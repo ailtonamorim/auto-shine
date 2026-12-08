@@ -199,17 +199,11 @@
                 <input id="owner-register-login" name="novo-login-empresa" type="text" required placeholder="Ex.: carlos.lavajato" autocomplete="off" />
               </div>
             </div>
-            <div class="field-grid">
-              <div class="field">
-                <label for="owner-register-email">E-mail <span class="field-hint">— confirmação e recuperação de senha</span></label>
-                <input id="owner-register-email" name="email" type="email" required placeholder="Ex.: contato@empresa.com.br" maxlength="254" autocomplete="email" aria-describedby="owner-email-validation-msg" />
-            <p id="owner-email-validation-msg" class="empty-copy validation-msg" aria-live="polite"></p>
-              </div>
-              <div class="field">
-                <label for="owner-register-cnpj">CNPJ da empresa (opcional)</label>
-                <input id="owner-register-cnpj" name="cnpj" type="text" inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" />
-                <p id="cnpj-validation-msg" class="empty-copy validation-msg"></p>
-              </div>
+            <!-- A conta do parceiro não tem CNPJ: cada loja informa o seu ao ser cadastrada. -->
+            <div class="field">
+              <label for="owner-register-email">E-mail <span class="field-hint">— confirmação e recuperação de senha</span></label>
+              <input id="owner-register-email" name="email" type="email" required placeholder="Ex.: contato@empresa.com.br" maxlength="254" autocomplete="email" aria-describedby="owner-email-validation-msg" />
+              <p id="owner-email-validation-msg" class="empty-copy validation-msg" aria-live="polite"></p>
             </div>
             <div class="field-grid">
               <div class="field">

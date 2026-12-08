@@ -92,6 +92,24 @@
       } catch {}
     },
   };
+
+  // Logout da mesma conta em outra aba apaga o cookie que libera as páginas. Ao voltar
+  // para esta aba (que continua logada), o cookie é renovado com o token dela.
+  let ultimaRenovacao = 0;
+  function renovarCookieDaAba() {
+    if (Date.now() - ultimaRenovacao < 2000) return;
+    ultimaRenovacao = Date.now();
+    const pares = [["autoshine:token", "/api/auth/sessao"], ["autoshine:dono-token", "/api/auth/sessao-parceiro"]];
+    pares.forEach(([chave, rota]) => {
+      const token = window.AutoShineSessao.get(chave);
+      if (!token) return;
+      fetch(rota, { method: "POST", credentials: "same-origin", headers: { Authorization: `Bearer ${String(token).replace(/^"|"$/g, "")}` } }).catch(() => {});
+    });
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") renovarCookieDaAba();
+  });
+  window.addEventListener("focus", renovarCookieDaAba);
 })();
 
 /* Menu de conta do colega, integrado à navegação atual de cliente e parceiro. */

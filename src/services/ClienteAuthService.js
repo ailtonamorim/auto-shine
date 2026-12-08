@@ -30,8 +30,11 @@ class ClienteAuthService {
     const erroSenhaNova = erroSenha(senha);
     if (erroSenhaNova) throw new HttpError(400, erroSenhaNova);
     this.verificacao.exigirEnvioEmail();
-    const existente = await this.usuarios.buscarPorEmailOuCpf(emailNorm, cpfNorm);
-    if (existente) throw new HttpError(409, "Já existe um cadastro com este e-mail ou CPF. Entre ou solicite a confirmação do e-mail.");
+    if (telefoneNorm.length < 10 || telefoneNorm.length > 11) throw new HttpError(400, "Telefone inválido. Use DDD + número com 10 ou 11 dígitos.");
+    // Dados únicos por cliente: cada campo repetido tem a sua mensagem.
+    if (await this.usuarios.buscarOutroCom("email", emailNorm)) throw new HttpError(409, "Este e-mail já está cadastrado. Entre na sua conta ou solicite a confirmação do e-mail.");
+    if (await this.usuarios.buscarOutroCom("cpf", cpfNorm)) throw new HttpError(409, "Este CPF já está cadastrado em outra conta.");
+    if (await this.usuarios.buscarOutroCom("telefone", telefoneNorm)) throw new HttpError(409, "Este telefone já está cadastrado em outra conta.");
     // Um e-mail pertence a um só perfil: não cria cliente com o e-mail de uma empresa.
     if (this.donos && await this.donos.buscarPorEmail(emailNorm)) {
       throw new HttpError(409, "Este e-mail já está cadastrado como conta de empresa. Use outro e-mail para a conta de cliente.");

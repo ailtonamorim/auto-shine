@@ -35,7 +35,9 @@ class AdminContaService {
    * @param {object} deps.lojas LojaRepository
    * @param {Function} deps.excluirLoja remove a loja e os dados ligados a ela
    */
-  constructor({ usuarios, donos, lojas, excluirLoja }) {
+  constructor({ usuarios, donos, lojas, excluirLoja, avisos = null }) {
+    // Avisa por e-mail (e no sininho, se for parceiro) cada ação do admin sobre a conta.
+    this.avisos = avisos;
     this.usuarios = usuarios;
     this.donos = donos;
     this.lojas = lojas;
@@ -46,7 +48,11 @@ class AdminContaService {
   /** Bloqueia ou desbloqueia por tempo indeterminado. */
   async definirBloqueio(tipo, id, bloqueado) {
     if (!idValido(id)) throw new HttpError(400, "ID invalido.");
-    return this.repositorio[tipo].atualizar(id, { bloqueado });
+    const conta = await this.repositorio[tipo].atualizar(id, { bloqueado });
+    await this.avisos?.avisar(tipo, id, bloqueado
+      ? { titulo: "Sua conta foi bloqueada", mensagem: `A equipe AutoShine bloqueou a sua conta${tipo === "dono" ? " de parceiro" : ""}. Enquanto o bloqueio durar, não é possível entrar no sistema. Fale com o suporte para saber mais.` }
+      : { titulo: "Sua conta foi desbloqueada", mensagem: "A equipe AutoShine desbloqueou a sua conta. Você já pode entrar normalmente." });
+    return conta;
   }
 
   /** Suspende por 30 dias ou reativa. */
@@ -55,6 +61,9 @@ class AdminContaService {
     const conta = await this.repositorio[tipo].atualizar(id, {
       suspensoAte: suspender ? new Date(Date.now() + DIAS_SUSPENSAO * DIA_MS) : null,
     }, { select: { id: true, suspensoAte: true, bloqueado: true } });
+    await this.avisos?.avisar(tipo, id, suspender
+      ? { titulo: `Sua conta foi suspensa por ${DIAS_SUSPENSAO} dias`, mensagem: `A equipe AutoShine suspendeu a sua conta até ${conta.suspensoAte.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}. Nesse período não é possível entrar no sistema.` }
+      : { titulo: "Sua conta foi reativada", mensagem: "A suspensão da sua conta foi encerrada pela equipe AutoShine. Você já pode entrar normalmente." });
     return { conta, diasSuspensao: suspender ? DIAS_SUSPENSAO : 0 };
   }
 
@@ -98,6 +107,10 @@ class AdminContaService {
       const existente = await this.usuarios.buscarPrimeiro({ cpf });
       if (existente && existente.id !== id) throw new HttpError(409, "Este CPF ja pertence a outro usuario.");
     }
+    if (telefone && telefoneAlterado) {
+      const existente = await this.usuarios.buscarPrimeiro({ telefone });
+      if (existente && existente.id !== id) throw new HttpError(409, "Este telefone ja pertence a outro usuario.");
+    }
     const data = { nome, email, cpf: cpf || null, telefone: telefone || null };
     if (email !== atual.email) Object.assign(data, {
       emailVerificadoEm: null, emailVerificacaoToken: null, emailVerificacaoExpiraEm: null,
@@ -105,13 +118,26 @@ class AdminContaService {
       googleId: null, authVersion: { increment: 1 },
     });
     Object.assign(data, await dadosNovaSenha(corpo?.senha));
-    return this.usuarios.atualizar(id, data, { select: usuarioSelect });
+    const atualizado = await this.usuarios.atualizar(id, data, { select: usuarioSelect });
+    const mudou = [
+      nome !== atual.nome && "nome", email !== atual.email && "e-mail", cpfAlterado && "CPF",
+      telefoneAlterado && "telefone", corpo?.senha && "senha",
+    ].filter(Boolean);
+    // Vai para o e-mail anterior: se o e-mail foi trocado, o dono da conta fica sabendo.
+    if (mudou.length) await this.avisos?.avisar("usuario", id, {
+      contato: { id, nome: atual.nome, email: atual.email },
+      titulo: "Seus dados foram atualizados",
+      mensagem: `A equipe AutoShine alterou os dados da sua conta: ${mudou.join(", ")}.${corpo?.senha ? " Entre de novo com a nova senha." : ""} Se você não pediu esta alteração, fale com o suporte.`,
+    });
+    return atualizado;
   }
 
   /** Remove a conta e mantém reservas, avaliações e denúncias sem o vínculo com o cliente. */
   async excluirUsuario(id) {
     if (!id) throw new HttpError(400, "ID invalido.");
+    const contato = await this.avisos?.contato("usuario", id);
     await this.usuarios.excluirMantendoHistorico(id);
+    await this.avisos?.avisar("usuario", id, { contato, titulo: "Sua conta foi excluída", mensagem: "A equipe AutoShine excluiu a sua conta de cliente. Os registros dos agendamentos feitos continuam com as lojas como histórico." });
   }
 
   // --- Parceiros ---
@@ -147,15 +173,23 @@ class AdminContaService {
       if (existente && existente.id !== id) throw new HttpError(409, "Este CNPJ ja pertence a outro parceiro.");
     }
     const data = { nome, login, cnpj: cnpj || null, ...(await dadosNovaSenha(corpo?.senha)) };
-    return this.donos.atualizar(id, data, { select: donoSelect });
+    const atualizado = await this.donos.atualizar(id, data, { select: donoSelect });
+    const mudou = [nome !== atual.nome && "nome", login !== atual.login && "login", cnpjAlterado && "CNPJ", corpo?.senha && "senha"].filter(Boolean);
+    if (mudou.length) await this.avisos?.avisar("dono", id, {
+      titulo: "Seus dados foram atualizados",
+      mensagem: `A equipe AutoShine alterou os dados da sua conta de parceiro: ${mudou.join(", ")}.${corpo?.senha ? " Entre de novo com a nova senha." : ""} Se você não pediu esta alteração, fale com o suporte.`,
+    });
+    return atualizado;
   }
 
   /** Exclui o parceiro e todas as lojas dele (com reservas, avaliações e denúncias). */
   async excluirDono(id) {
     if (!id) throw new HttpError(400, "ID invalido.");
+    const contato = await this.avisos?.contato("dono", id);
     const lojas = await this.lojas.listar({ where: { donoId: id }, select: { id: true } });
     for (const loja of lojas) await this.excluirLoja(loja.id);
     await this.donos.remover(id);
+    await this.avisos?.avisar("dono", id, { contato, sininho: false, titulo: "Sua conta de parceiro foi excluída", mensagem: "A equipe AutoShine excluiu a sua conta de parceiro e as lojas ligadas a ela." });
   }
 }
 
