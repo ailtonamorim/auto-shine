@@ -1630,7 +1630,7 @@ function getShopPreviewController() {
     }
     const rating = card.querySelector(".shop-rating, .shop-no-rating");
     if (rating) panel.querySelector(".shop-preview-rating").appendChild(rating.cloneNode(true));
-    trigger.setAttribute("aria-expanded", "true");
+    trigger?.setAttribute("aria-expanded", "true");
     card.classList.add("shop-preview-active");
     panel.hidden = false;
     anchorPosition = card.getBoundingClientRect();
@@ -1694,8 +1694,8 @@ function getShopPreviewController() {
 
   shopPreviewController = {
     register(card, loja) {
-      const button = card.querySelector("[data-shop-preview]");
-      button.addEventListener("click", () => open(card, loja, true));
+      // O card não tem mais o botão da prévia: ela abre só ao passar o mouse.
+      card.querySelector("[data-shop-preview]")?.addEventListener("click", () => open(card, loja, true));
       card.addEventListener("pointerenter", (event) => {
         if (!hoverQuery.matches || event.pointerType === "touch" || modal || dismissedCard === card || panel.contains(document.activeElement)) return;
         clearTimers();
@@ -1764,6 +1764,7 @@ function buildHomeCard(loja) {
       </div>
     </div>
   `;
+  getShopPreviewController().register(article, loja);
   return article;
 }
 
