@@ -2,7 +2,7 @@ const bcrypt = require("bcrypt");
 const HttpError = require("../../core/HttpError");
 const { normalizarLoginDono, normalizarCnpj, cnpjTemDigitoValido } = require("../../utils/validators");
 const { erroSenha, dadosTrocaSenha } = require("../../utils/senha");
-const { snapshotServico } = require("../../utils/agendamento-snapshot");
+const { snapshotServico, duracaoCadastroValida } = require("../../utils/agendamento-snapshot");
 const { configuracaoAgenda } = require("../../utils/agenda");
 const { prepararLojaAdmin, prepararServicosAdmin } = require("../../utils/loja");
 
@@ -51,7 +51,7 @@ class AdminLojaService {
     const [lojas, contagemPorSaude] = await Promise.all([
       this.lojas.listar({
         where: { ...where, ...(saude !== undefined ? { healthStatus: saude } : {}) },
-        include: { dono: { select: { id: true, nome: true, login: true, cnpj: true, bloqueado: true } }, servicos: true, _count: { select: { servicos: true, avaliacoes: { where: { bloqueado: false } } } }, avaliacoes: { where: { bloqueado: false }, select: { nota: true } } },
+        include: { dono: { select: { id: true, nome: true, login: true, email: true, cnpj: true, bloqueado: true } }, servicos: true, _count: { select: { servicos: true, avaliacoes: { where: { bloqueado: false } } } }, avaliacoes: { where: { bloqueado: false }, select: { nota: true } } },
         orderBy: { createdAt: "desc" },
       }),
       this.lojas.tabela().groupBy({ by: ["healthStatus"], where, _count: { _all: true } }),
@@ -144,10 +144,13 @@ class AdminLojaService {
       if (servicoId) {
         const existente = await this.servicos.buscarDaLoja(servicoId, lojaId, tx);
         if (existente) {
+          // Duração alterada só no formato HH:MM; a antiga, sem mudança, continua aceita.
+          if (dados.duracao !== existente.duracao) duracaoCadastroValida(dados.duracao);
           await this.servicos.atualizar(servicoId, dados, {}, tx);
           idsMantidos.push(servicoId);
         }
       } else {
+        duracaoCadastroValida(dados.duracao);
         const criado = await this.servicos.criar({ ...dados, lojaId }, {}, tx);
         idsMantidos.push(criado.id);
       }
@@ -170,16 +173,33 @@ class AdminLojaService {
     return this.lojas.atualizar(id, { bloqueado, inativoAte: null });
   }
 
+  /**
+   * Aprova a loja e avisa o parceiro no sininho do painel e por e-mail (fila notificacao_fila).
+   * Falha no aviso não desfaz a aprovação.
+   */
   async aprovar(id) {
     if (!idValido(id)) throw new HttpError(400, "ID invalido.");
+    const anterior = await this.lojas.buscarPorId(id, { include: { dono: { select: { nome: true, email: true } } } });
+    if (!anterior) throw new HttpError(404, "Loja não encontrada.");
     const loja = await this.lojas.atualizar(id, { statusAprovacao: "aprovada" });
-    // Avisa o parceiro no sininho do painel. Falha no aviso não desfaz a aprovação.
+    if (anterior.statusAprovacao === "aprovada") return loja;
     try {
-      await this.notificacoes?.notificarLoja({
-        lojaId: loja.id,
-        titulo: "Loja aprovada",
-        mensagem: `${loja.nome} foi aprovada pela administração e já aparece para os clientes.`,
-        tipo: "LOJA_APROVADA",
+      await this.lojas.transacao(async (tx) => {
+        await this.notificacoes?.notificarLoja({
+          lojaId: loja.id,
+          titulo: "Loja aprovada",
+          mensagem: `${loja.nome} foi aprovada pela administração e já aparece para os clientes.`,
+          tipo: "LOJA_APROVADA",
+        }, tx);
+        if (anterior.dono?.email) {
+          await this.notificacoes?.enfileirarEmail?.({
+            eventoId: `loja:${loja.id}:aprovada:${Date.now()}`,
+            tipo: "LOJA_APROVADA",
+            destinatarioEmail: anterior.dono.email,
+            destinatarioTipo: "ESTABELECIMENTO",
+            payload: { destinatarioNome: anterior.dono.nome || "Parceiro", loja: { nome: loja.nome, endereco: loja.endereco || null } },
+          }, tx);
+        }
       });
     } catch (err) {
       console.error("Não foi possível avisar o parceiro da aprovação:", err.message);

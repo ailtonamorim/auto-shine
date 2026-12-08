@@ -82,7 +82,11 @@
     /** Logout: encerra o perfil nesta aba e não o leva para abas novas. */
     encerrar(chave) {
       try {
+        const daAba = sessionStorage.getItem(chave);
         sessionStorage.removeItem(chave);
+        // Só tira das próximas abas se o último login salvo for desta mesma conta:
+        // o logout de um cliente não apaga o login de outro cliente feito em outra aba.
+        if (daAba === null || localStorage.getItem(chave) !== daAba) return;
         localStorage.removeItem(chave);
         if (localStorage.getItem(ULTIMO_PAPEL) === PAPEL_DA_CHAVE[chave]) localStorage.removeItem(ULTIMO_PAPEL);
       } catch {}
@@ -203,9 +207,12 @@
     if (access) access.hidden = Boolean(client || partner || adminToken);
     if (client) {
       const menu = window.createUserProfileMenu(user, () => {
+        // Sai só esta conta: as outras abas (mesmo de outro cliente) continuam logadas.
+        let conta = null;
+        try { conta = JSON.parse(atob(String(window.AutoShineSessao.get("autoshine:token") || "").split(".")[1])).id || null; } catch {}
         window.AutoShineSessao.encerrar("autoshine:current-user");
         window.AutoShineSessao.encerrar("autoshine:token");
-        location.href = "/auth/logout";
+        location.href = `/auth/logout${conta ? `?conta=${encodeURIComponent(conta)}` : ""}`;
       });
       if (access) access.insertAdjacentElement("afterend", menu);
       else header.append(menu);

@@ -23,7 +23,7 @@
     </button>
     <nav class="main-nav" id="main-nav">
       <a href="index.html">Início</a>
-      <a href="servicos.html">Serviços</a>
+      <a href="servicos.html">Lojas</a>
       <a href="favoritos.html" id="link-favoritos" class="hidden">Favoritos</a>
       <a href="mapa.html">Mapa</a>
       <a href="meus-agendamentos.html" id="link-agendamentos" class="hidden">Agendamentos</a>
@@ -40,14 +40,18 @@
         <label for="email-tipo">Tipo de conta</label>
         <select id="email-tipo"><option value="usuario">Cliente</option><option value="dono">Parceiro / empresa</option></select>
       </div>
-      <form id="email-confirm-form" class="booking-form hidden">
-        <p>Estamos confirmando seu e-mail. Ao concluir, você será direcionado ao login. Se ocorrer uma falha, tente novamente abaixo.</p>
-        <button class="btn btn-primary" type="submit">Tentar confirmar novamente</button>
+      <form id="email-confirm-form" class="booking-form" novalidate>
+        <div class="field"><label for="email-address">E-mail do cadastro</label><input id="email-address" type="email" autocomplete="email" maxlength="254" required /></div>
+        <div class="field">
+          <label for="email-code">Código de confirmação</label>
+          <input id="email-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required />
+          <p class="field-hint">Enviamos um código de 6 dígitos para o seu e-mail. Ele vale por 30 minutos.</p>
+        </div>
+        <button class="btn btn-primary" type="submit">Confirmar e-mail</button>
       </form>
       <form id="email-request-form" class="booking-form">
-        <div class="field"><label for="email-address">E-mail do cadastro</label><input id="email-address" type="email" autocomplete="email" maxlength="254" required /></div>
-        <button class="btn btn-primary" type="submit">Enviar novo link de confirmação</button>
-        <p>Confira sua caixa de entrada e o spam. Espere um minuto entre solicitações. Somente o link mais recente funciona.</p>
+        <p>Não recebeu ou o código expirou? Confira o spam ou peça outro. Somente o código mais recente funciona.</p>
+        <button class="btn btn-secondary" type="submit">Enviar novo código</button>
       </form>
       <details id="email-legacy-panel" class="hidden">
         <summary>Sou parceiro e minha conta antiga não tem e-mail</summary>
@@ -64,6 +68,7 @@
     </section>
   </main>
   <script src="assets/js/politica-senha.js"></script>
+  <script src="assets/js/texto-improprio.js"></script>
   <script src="assets/js/app.js"></script>
   <script src="assets/js/verificar-email.js"></script>
 </body>

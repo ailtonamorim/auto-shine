@@ -35,7 +35,7 @@ class GoogleAuthService {
   /**
    * Cria ou vincula a conta e devolve { destino, token } (token ausente quando o acesso é negado).
    * Parceiro: "Entrar com Google" só entra em conta que já existe; "Cadastrar com Google"
-   * cria a conta e exige o CNPJ informado antes. Um e-mail pertence a um só perfil.
+   * cria a conta (CNPJ opcional; cada loja informa o seu). Um e-mail pertence a um só perfil.
    * O cliente volta para cadastro.html, que guarda o token no navegador.
    */
   async concluir(perfilGoogle, { parceiro, returnTo, modo = "login", cnpj = null }) {

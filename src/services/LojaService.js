@@ -1,8 +1,8 @@
 const HttpError = require("../core/HttpError");
-const { coordenadasValidas, imagemLojaValida, serializarFotosAdicionais, serializarListaTexto, normalizarListaTexto } = require("../utils/validators");
+const { coordenadasValidas, imagemLojaValida, serializarFotosAdicionais, serializarListaTexto, normalizarListaTexto, normalizarCnpj, cnpjTemDigitoValido } = require("../utils/validators");
 const { imagemModerada: imagemModeradaPadrao } = require("../utils/imagem");
 const { serializarAgendaDias, serializarAgendaHorarios, configuracaoAgenda } = require("../utils/agenda");
-const { snapshotServico, precoEmCentavos } = require("../utils/agendamento-snapshot");
+const { snapshotServico, precoEmCentavos, duracaoCadastroValida } = require("../utils/agendamento-snapshot");
 const { erro } = require("../utils/agendamento-edicao");
 const { politicaAgendamento } = require("../utils/agendamento-regras");
 
@@ -22,7 +22,7 @@ function servicoDoCadastro(s) {
     nome: s.name || s.nome || "",
     descricao: s.description || s.descricao || "",
     preco: precoEmCentavos(s.price ?? s.preco) / 100,
-    duracao: s.duration || s.duracao || "",
+    duracao: duracaoCadastroValida(s.duration || s.duracao || ""),
     inclusos: s.inclusos || null,
     etapas: s.etapas || null,
     produtos: s.produtos || null,
@@ -99,17 +99,31 @@ class LojaService {
     return resultado;
   }
 
+  /**
+   * CNPJ da loja: obrigatório e válido. Um parceiro pode ter várias lojas (cada uma com o seu CNPJ),
+   * mas não pode usar o CNPJ de uma loja de outro parceiro.
+   */
+  async cnpjDaLoja(donoId, valor, lojaId = null) {
+    const cnpj = normalizarCnpj(valor);
+    if (!cnpj) throw new HttpError(400, "Informe o CNPJ da loja.");
+    if (!cnpjTemDigitoValido(cnpj)) throw new HttpError(400, "CNPJ da loja inválido.");
+    const emUso = await this.lojas.buscarPrimeiro({ cnpj, donoId: { not: donoId }, ...(lojaId ? { id: { not: lojaId } } : {}) });
+    if (emUso) throw new HttpError(409, "Este CNPJ já pertence a uma loja de outro parceiro.");
+    return cnpj;
+  }
+
   /** Nova loja entra como "pendente" até o admin aprovar. */
   async criar(donoId, corpoRecebido) {
     const corpo = await this.fotosModeradas(corpoRecebido);
     const { nome, descricao, endereco, latitude, longitude, precoMedio, categoria, fotoUrl, capaUrl, servicos, agendaDias, agendaHorarios, fotosAdicionais, formasPagamento, politicaCancelamento } = corpo;
     if (!nome || !descricao || !endereco || !fotoUrl) throw new HttpError(400, "Preencha todos os campos obrigatórios.");
+    const cnpj = await this.cnpjDaLoja(donoId, corpo.cnpj);
     const latitudeNum = Number(latitude);
     const longitudeNum = Number(longitude);
     if (!coordenadasValidas(latitudeNum, longitudeNum)) throw new HttpError(400, "Latitude e longitude invalidas.");
     if (!imagemLojaValida(fotoUrl) || (capaUrl && !imagemLojaValida(capaUrl))) throw new HttpError(400, ERRO_FOTOS);
     return this.lojas.criar({
-      nome, descricao, endereco,
+      nome, descricao, endereco, cnpj,
       latitude: latitudeNum, longitude: longitudeNum,
       precoMedio: Number(precoMedio) || 0,
       categoria: categoria || "serviços gerais",
@@ -133,6 +147,9 @@ class LojaService {
     const atual = await this.lojas.buscarDoDono(id, donoId);
     if (!atual) throw erro(404, "Loja não encontrada ou sem permissão.");
     const corpo = await this.fotosModeradas(corpoRecebido, atual);
+    // CNPJ alterado passa pela mesma validação; loja antiga sem CNPJ continua editável.
+    const cnpjNovo = corpo.cnpj !== undefined && normalizarCnpj(corpo.cnpj) !== (atual.cnpj || "")
+      ? await this.cnpjDaLoja(donoId, corpo.cnpj, id) : undefined;
     return this.agenda.comAgendaBloqueada(id, async (tx) => {
       const loja = await this.lojas.buscarDoDono(id, donoId, tx);
       if (!loja) throw erro(404, "Loja não encontrada ou sem permissão.");
@@ -145,6 +162,7 @@ class LojaService {
       if (!imagemLojaValida(proximaFoto) || (proximaCapa && !imagemLojaValida(proximaCapa))) throw erro(400, ERRO_FOTOS);
       return this.lojas.atualizar(id, {
         nome: nome ?? loja.nome, descricao: descricao ?? loja.descricao, endereco: endereco ?? loja.endereco,
+        ...(cnpjNovo ? { cnpj: cnpjNovo } : {}),
         latitude: latitudeNum, longitude: longitudeNum,
         precoMedio: precoMedio !== undefined ? Number(precoMedio) : loja.precoMedio,
         categoria: categoria ?? loja.categoria, fotoUrl: proximaFoto, capaUrl: proximaCapa,
@@ -162,6 +180,10 @@ class LojaService {
     if (!id) throw new HttpError(400, "ID invalido.");
     const loja = await this.lojas.buscarDoDono(id, donoId);
     if (!loja) throw new HttpError(404, "Loja não encontrada ou sem permissão.");
+    // Excluir apagaria o histórico de clientes (agendamentos, avaliações e denúncias).
+    if (await this.agendamentos.contar({ lojaId: id }) > 0) {
+      throw new HttpError(409, "Esta loja já tem agendamentos e não pode ser excluída, para não apagar o histórico dos clientes. Edite os dados ou fale com o suporte para desativá-la.");
+    }
     await this.excluirLoja(id);
   }
 
@@ -182,6 +204,7 @@ class LojaService {
   async criarServico(donoId, lojaId, { nome, descricao, preco, duracao, inclusos, etapas, produtos, orientacoes, garantia }) {
     await this.exigirLojaDoDono(donoId, lojaId);
     if (!nome || !descricao || !duracao) throw new HttpError(400, "Preencha todos os campos do serviço.");
+    duracaoCadastroValida(duracao);
     validarServico({ nome, preco, duracao });
     return this.servicos.criar({
       nome,
@@ -200,6 +223,8 @@ class LojaService {
   async atualizarServico(donoId, lojaId, id, { nome, descricao, preco, duracao, inclusos, etapas, produtos, orientacoes, garantia }) {
     await this.exigirLojaDoDono(donoId, lojaId);
     const servico = await this.exigirServico(lojaId, id);
+    // Duração alterada precisa vir no formato HH:MM; a antiga, sem mudança, continua aceita.
+    if (duracao !== undefined && duracao !== servico.duracao) duracaoCadastroValida(duracao);
     validarServico({ nome: nome ?? servico.nome, preco: preco !== undefined ? preco : servico.preco, duracao: duracao ?? servico.duracao });
     // Campo opcional enviado vazio é apagado; campo não enviado mantém o valor atual.
     const opcional = (valor, atual) => valor !== undefined ? (valor || null) : atual;

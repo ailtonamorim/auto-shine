@@ -750,3 +750,81 @@ html[data-theme="light"] .booking-received-item h3 {
 .admin-audit-details summary { cursor: pointer; }
 .admin-audit-details pre { max-width: 360px; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 0.75rem; margin: 6px 0 0; }
 .admin-audit-pager { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 12px; }
+
+/* ── Tema claro: textos e campos que tinham cor fixa de tema escuro ──────────── */
+html[data-theme="light"] .service-meta,
+html[data-theme="light"] .calendar-grid span,
+html[data-theme="light"] .admin-kpi-group-heading h2,
+html[data-theme="light"] .admin-trend-total,
+html[data-theme="light"] .admin-pie-center strong,
+html[data-theme="light"] .admin-pie-legend-copy strong,
+html[data-theme="light"] .admin-dashboard-heading h1,
+html[data-theme="light"] .admin-pending-panel h2,
+html[data-theme="light"] .admin-chart-panel h2,
+html[data-theme="light"] .admin-ranking h3 {
+  color: var(--text-strong, var(--text));
+}
+
+html[data-theme="light"] .admin-pie-legend-copy small,
+html[data-theme="light"] .admin-finance-details summary {
+  color: var(--muted);
+}
+
+html[data-theme="light"] .admin-finance-details summary:hover {
+  color: var(--blue-strong, var(--blue));
+}
+
+html[data-theme="light"] .report-dialog-success strong {
+  color: #146c3a;
+}
+
+html[data-theme="light"] .partner-inline-service-feedback {
+  color: #b42318;
+}
+
+html[data-theme="light"] .admin-custom-date-form,
+html[data-theme="light"] .admin-period-btn,
+html[data-theme="light"] .admin-shop-health-filters,
+html[data-theme="light"] .partner-header-tag {
+  background: var(--surface-strong);
+  color: var(--text);
+  border-color: var(--line);
+}
+
+html[data-theme="light"] .admin-custom-date-form input,
+html[data-theme="light"] .admin-shop-approval-control select {
+  background: var(--input-bg);
+  color: var(--text);
+  border-color: var(--input-border);
+}
+
+html[data-theme="light"] .admin-period-btn.active {
+  background: var(--blue);
+  color: #fff;
+}
+
+html[data-theme="light"] .dash-sidebar nav a.active,
+html[data-theme="light"] .dash-sidebar nav a:hover {
+  background: var(--blue-soft, #e6efff);
+  color: var(--text-strong, var(--text));
+}
+
+html[data-theme="light"] .admin-shop-thumb {
+  background: var(--surface-strong);
+}
+
+/* Campos: placeholder e opções legíveis no fundo claro. */
+html[data-theme="light"] input::placeholder,
+html[data-theme="light"] textarea::placeholder {
+  color: #6b7280;
+  opacity: 1;
+}
+
+html[data-theme="light"] select option {
+  background: #fff;
+  color: #111827;
+}
+
+html[data-theme="light"] .review-form-actions {
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}

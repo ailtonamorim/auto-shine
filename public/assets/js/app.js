@@ -44,7 +44,9 @@ function getCurrentUser() {
 
 /** Encerra no servidor só o cookie do perfil informado ("client", "partner" ou "admin"). */
 async function logoutFromServer(papel) {
-  const response = await fetch(`/api/auth/logout?papel=${encodeURIComponent(papel)}`, { method: "POST" });
+  // Informa a conta desta aba: o servidor apaga só o cookie dela, sem derrubar outra conta aberta em outra aba.
+  const conta = papel === "partner" ? getDonoFromToken()?.donoId : papel === "client" ? getClientFromToken()?.id : null;
+  const response = await fetch(`/api/auth/logout?papel=${encodeURIComponent(papel)}${conta ? `&conta=${encodeURIComponent(conta)}` : ""}`, { method: "POST" });
   if (!response.ok) throw new Error("Não foi possível encerrar a sessão no servidor.");
 }
 
@@ -154,6 +156,15 @@ async function enderecoPeloNavegador(latitude, longitude) {
   if (!p) return null;
   return { cep: String(p.postcode || "").replace(/\D/g, "").slice(0, 8), rua: p.street || "", numero: p.housenumber || "", bairro: p.district || p.locality || "", cidade: p.city || "", uf: UF_POR_ESTADO_NAVEGADOR[String(p.state || "").toLowerCase()] || "" };
 }
+
+/** Máscara 00.000.000/0000-00 para campos de CNPJ. */
+function formatarCnpjCampo(valor) {
+  const d = String(valor || "").replace(/\D/g, "").slice(0, 14);
+  return d.replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1/$2").replace(/(\d{4})(\d)/, "$1-$2");
+}
+document.addEventListener("input", (event) => {
+  if (event.target?.id === "partner-shop-cnpj") event.target.value = formatarCnpjCampo(event.target.value);
+});
 
 /** Dígitos verificadores do CNPJ (a consulta à Receita é feita no servidor). */
 function cnpjValidoNoNavegador(cnpj) {
@@ -458,6 +469,97 @@ document.addEventListener("input", event => {
   if (!permitido) return;
   const limpo = campo.value.replace(permitido, "");
   if (limpo !== campo.value) campo.value = limpo;
+}, true);
+
+/*
+ * Botão "+" de envio de imagem (.upload-plus): mostra a prévia ou o nome do arquivo escolhido.
+ * O formulário dispara "upload-reset" para limpar a prévia ao fechar.
+ */
+function atualizarUploadPlus(input) {
+  const zona = input.closest(".upload-plus");
+  if (!zona) return;
+  const preview = zona.querySelector(".upload-plus-preview");
+  const texto = zona.querySelector(".upload-plus-text");
+  if (!texto.dataset.original) texto.dataset.original = texto.textContent;
+  const arquivos = [...(input.files || [])];
+  if (preview?.src?.startsWith("blob:")) URL.revokeObjectURL(preview.src);
+  if (!arquivos.length) {
+    texto.textContent = texto.dataset.original;
+    preview?.classList.add("hidden");
+    preview?.removeAttribute("src");
+    return;
+  }
+  texto.textContent = arquivos.length > 1 ? `${arquivos.length} arquivos escolhidos` : arquivos[0].name;
+  if (preview && arquivos.length === 1 && arquivos[0].type.startsWith("image/")) {
+    preview.src = URL.createObjectURL(arquivos[0]);
+    preview.classList.remove("hidden");
+  } else {
+    preview?.classList.add("hidden");
+  }
+}
+document.addEventListener("change", event => {
+  if (event.target instanceof HTMLInputElement && event.target.closest(".upload-plus")) atualizarUploadPlus(event.target);
+});
+/*
+ * Duração de serviço: o campo (data-duracao) só aceita números e vira "HH:MM" enquanto se digita.
+ * duracaoParaHHMM converte valores antigos ("1h30", "45 min") para preencher o campo;
+ * formatarDuracao mostra "01:30" como "1h30" para o cliente.
+ */
+const DURACAO_FORMATO = /^(\d{2}):([0-5]\d)$/;
+function duracaoParaHHMM(valor) {
+  const texto = String(valor || "").trim().toLowerCase();
+  if (DURACAO_FORMATO.test(texto)) return texto;
+  let minutos = 0;
+  let m;
+  if ((m = /^(\d+)\s*(?:min|minuto|minutos)$/.exec(texto))) minutos = Number(m[1]);
+  else if ((m = /^(\d+)\s*(?:h|hora|horas)(?:\s*(\d{1,2})\s*(?:min|minuto|minutos)?)?$/.exec(texto))) minutos = Number(m[1]) * 60 + Number(m[2] || 0);
+  else if ((m = /^(\d+)\s*dias?$/.exec(texto))) minutos = Number(m[1]) * 1440;
+  if (!minutos || minutos > 99 * 60 + 59) return "";
+  return `${String(Math.floor(minutos / 60)).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`;
+}
+function formatarDuracao(valor) {
+  const m = DURACAO_FORMATO.exec(String(valor || "").trim());
+  if (!m) return String(valor || "").trim();
+  const horas = Number(m[1]);
+  const minutos = Number(m[2]);
+  if (!horas) return `${minutos} min`;
+  return minutos ? `${horas}h${String(minutos).padStart(2, "0")}` : `${horas}h`;
+}
+function duracaoCampoValida(valor) {
+  const m = DURACAO_FORMATO.exec(String(valor || "").trim());
+  return Boolean(m) && Number(m[1]) * 60 + Number(m[2]) > 0;
+}
+document.addEventListener("input", event => {
+  const campo = event.target;
+  if (!(campo instanceof HTMLInputElement) || !campo.hasAttribute("data-duracao")) return;
+  const digitos = campo.value.replace(/\D/g, "").slice(0, 4);
+  campo.value = digitos.length > 2 ? `${digitos.slice(0, 2)}:${digitos.slice(2)}` : digitos;
+}, true);
+
+document.addEventListener("upload-reset", event => {
+  event.target.querySelectorAll?.(".upload-plus input[type=file]").forEach(input => { input.value = ""; atualizarUploadPlus(input); });
+}, true);
+
+/*
+ * Palavras obscenas ou ofensivas: antes de qualquer formulário ser enviado, confere os campos
+ * de texto livre e aponta o campo. O servidor faz a mesma conferência (texto-improprio.js).
+ * O painel do admin fica de fora: ele modera o conteúdo.
+ */
+const CAMPOS_TEXTO_IGNORADOS = /senha|password|token|email|login|cpf|cnpj|telefone|cep|url|foto|capa|data|hora|codigo/i;
+document.addEventListener("submit", event => {
+  if (!window.AutoShineTexto || document.body?.dataset.page === "admin") return;
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement)) return;
+  const campos = form.querySelectorAll('textarea, input:not([type]), input[type="text"], input[type="search"]');
+  for (const campo of campos) {
+    if (campo.disabled || CAMPOS_TEXTO_IGNORADOS.test(`${campo.name} ${campo.id}`)) continue;
+    if (!window.AutoShineTexto.contemTextoImproprio(campo.value)) continue;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    notify(window.AutoShineTexto.MENSAGEM, "error");
+    campo.focus();
+    return;
+  }
 }, true);
 
 document.addEventListener("focusin", event => {
@@ -809,8 +911,9 @@ function updateNavAuthState() {
   // Se está logado, cria dinamicamente o botão "Sair"
   document.querySelectorAll(".topbar nav").forEach((nav) => {
     const profileMenu = window.createUserProfileMenu(getCurrentUser(), () => {
+      const conta = getClientFromToken()?.id;
       clearCurrentUser();
-      window.location.href = "/auth/logout";
+      window.location.href = `/auth/logout${conta ? `?conta=${encodeURIComponent(conta)}` : ""}`;
     });
     profileMenu.dataset.clientSessionLink = "profile";
     // A conta fica à direita, sem ocupar o centro reservado aos links.
@@ -993,6 +1096,10 @@ function initializeReportActions() {
         <p id="report-dialog-copy"></p>
       </div>
       <form id="report-dialog-form" class="report-dialog-form" novalidate>
+        <div class="field hidden" id="report-dialog-booking-field">
+          <label for="report-dialog-booking">Agendamento nesta loja</label>
+          <select id="report-dialog-booking"></select>
+        </div>
         <div class="field">
           <label for="report-dialog-reason">Motivo</label>
           <select id="report-dialog-reason" required></select>
@@ -1020,6 +1127,8 @@ function initializeReportActions() {
   const title = modal.querySelector("#report-dialog-title");
   const copy = modal.querySelector("#report-dialog-copy");
   const reasonSelect = modal.querySelector("#report-dialog-reason");
+  const bookingField = modal.querySelector("#report-dialog-booking-field");
+  const bookingSelect = modal.querySelector("#report-dialog-booking");
   const detailsInput = modal.querySelector("#report-dialog-details");
   const feedback = modal.querySelector("#report-dialog-feedback");
   const submitButton = modal.querySelector("#report-dialog-submit");
@@ -1062,8 +1171,13 @@ function initializeReportActions() {
     if (lastFocusedButton) lastFocusedButton.focus();
   }
 
-  function openReportDialog({ isReview, label, payload, trigger }) {
+  function openReportDialog({ isReview, label, payload, trigger, bookings = [] }) {
     if (reportSending) return;
+    // Denúncia de loja fica ligada a um agendamento do cliente nela.
+    bookingField?.classList.toggle("hidden", isReview);
+    if (bookingSelect) {
+      bookingSelect.innerHTML = isReview ? "" : bookings.map((ag) => `<option value="${ag.id}">${escapeHtml(`${bookingDateLabel(ag.data)} às ${ag.hora} · ${ag.servicoNome || ag.servico?.nome || "Serviço"} · ${ag.status}`)}</option>`).join("");
+    }
     reportPayload = payload;
     lastFocusedButton = trigger || null;
     const reasons = isReview ? reviewReasons : shopReasons;
@@ -1099,6 +1213,7 @@ function initializeReportActions() {
     if (!reportPayload || reportSending) return;
     const motivo = reasonSelect?.value.trim() || "";
     const detalhes = detailsInput?.value.trim() || "";
+    if (reportPayload.tipo === "loja") reportPayload.agendamentoId = Number(bookingSelect?.value) || undefined;
     if (motivo.length < 4) {
       setReportFeedback("Selecione um motivo para continuar.", "error");
       reasonSelect?.focus();
@@ -1142,8 +1257,23 @@ function initializeReportActions() {
     if (!requireAuth("denunciar")) return;
 
     const isReview = Boolean(reportButton.dataset.reportReview);
+    const lojaId = Number(reportButton.dataset.reportShop || 0);
+    let bookings = [];
+    if (!isReview) {
+      // Só denuncia a loja quem tem (ou teve) um agendamento nela.
+      try {
+        const res = await userFetch("/api/agendamentos/me");
+        const data = await res.json();
+        bookings = (data.agendamentos || []).filter((ag) => Number(ag.lojaId ?? ag.loja?.id) === lojaId);
+      } catch { bookings = []; }
+      if (!bookings.length) {
+        notify("Só é possível denunciar uma loja em que você tem um agendamento. Para contar sua experiência a outros clientes, deixe uma avaliação.", "warning");
+        return;
+      }
+    }
     openReportDialog({
       isReview,
+      bookings,
       label: reportButton.dataset.reportLabel || "",
       trigger: reportButton,
       payload: {
@@ -1428,14 +1558,14 @@ function getShopPreviewController() {
       const agendar = `agendamento.html?shopId=${encodeURIComponent(loja.id)}&servicoId=${encodeURIComponent(service.id)}&servico=${encodeURIComponent(service.nome || "")}`;
       return `<li><a class="shop-preview-service-link" href="${agendar}" aria-label="Agendar ${escapeHtml(service.nome || "serviço")}"><strong>${escapeHtml(service.nome || "Serviço")}</strong>
         <span><b>${hasPrice ? escapeHtml(Number(price).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })) : "Preço a consultar"}</b>
-        <span>${escapeHtml(String(service.duracao || "").trim() || "Duração a consultar")}</span></span><em class="shop-preview-book">Agendar →</em></a></li>`;
+        <span>${escapeHtml(formatarDuracao(service.duracao) || "Duração a consultar")}</span></span><em class="shop-preview-book">Agendar →</em></a></li>`;
     }).join("");
     panel.innerHTML = `
       <div class="shop-preview-photo"></div>
       <button class="shop-preview-close" type="button" data-preview-close aria-label="Fechar prévia">&times;</button>
       ${createFavoriteButtonHtml(card.querySelector("[data-favorite-toggle]")?.classList.contains("is-favorited"), loja.id)}
       <div class="shop-preview-content">
-        <p class="shop-preview-label">Prévia dos serviços · clique em um serviço para agendar</p>
+        <p class="shop-preview-label">Serviços · clique em um serviço para agendar</p>
         <h2 id="shop-preview-title">${escapeHtml(loja.nome || "Estabelecimento")}</h2>
         <div class="shop-preview-rating"></div>
         ${loja.descricao ? `<p class="shop-preview-description">${escapeHtml(loja.descricao)}</p>` : ""}
@@ -1581,7 +1711,7 @@ function buildHomeCard(loja) {
       <p class="shop-address">&#128205; ${safeAddress}</p>
       <p class="shop-distance" data-shop-distance hidden></p>
       <div class="shop-card-actions">
-        <button type="button" class="btn btn-secondary" data-shop-preview aria-haspopup="dialog" aria-expanded="false" aria-controls="shop-service-preview" aria-label="Prévia dos serviços de ${safeName}">Prévia</button>
+        <button type="button" class="btn btn-secondary" data-shop-preview aria-haspopup="dialog" aria-expanded="false" aria-controls="shop-service-preview" aria-label="Ver serviços de ${safeName}">Ver serviços</button>
         <a class="btn btn-secondary" href="${profileUrl}">Ver serviços</a>
       </div>
     </div>
@@ -1759,7 +1889,7 @@ function bookingCardHtml(ag, role) {
   const unread = bookingUnread(ag,role);
   const regras = ag.regras || {};
   return `<article class="${role === 'parceiro' ? 'booking-received-item' : 'user-booking-card'} booking-summary-card" data-booking-card="${ag.id}">
-    <div class="booking-item-head"><div><h3>${escapeHtml(ag.loja?.nome || 'Lava-jato')}</h3><p>${escapeHtml(bookingServiceName(ag))}</p></div><span class="booking-status-badge ${statusClass}">${escapeHtml(ag.status === 'expirado' ? 'Expirado' : ag.status || 'pendente')}</span></div>
+    <div class="booking-item-head"><div><h3>${escapeHtml(ag.lojaNome || ag.loja?.nome || 'Lava-jato')}</h3><p>${escapeHtml(bookingServiceName(ag))}</p></div><span class="booking-status-badge ${statusClass}">${escapeHtml(ag.status === 'expirado' ? 'Expirado' : ag.status || 'pendente')}</span></div>
     ${ag.status === 'expirado' ? '<p class="booking-update-notice">Expirado automaticamente: o estabelecimento não confirmou antes do horário marcado. Para reservar outro horário, faça um novo agendamento.</p>' : ''}
     ${ag.status === 'pendente' && active ? '<p class="empty-copy">Aguardando confirmação do estabelecimento. Sem confirmação até o horário marcado, este agendamento expira automaticamente.</p>' : ''}
     ${ag.regras?.expiracaoPendente ? '<p class="booking-update-notice">O prazo de confirmação terminou. Atualize a lista para consultar o encerramento automático.</p>' : ''}
@@ -2078,8 +2208,20 @@ async function initPartnerPage() {
     const showEditor = shopEditorOpen || (shopsLoaded && !cachedShops.length);
     shopEditor?.classList.toggle("hidden", !showEditor);
     shopOverview?.classList.toggle("hidden", showEditor);
-    cancelEditButton?.classList.toggle("hidden", !form.dataset.editingShopId);
+    // Cancelar aparece ao editar e ao incluir uma loja a mais (no primeiro cadastro não há para onde voltar).
+    cancelEditButton?.classList.toggle("hidden", !(form.dataset.editingShopId || (shopEditorOpen && cachedShops.length)));
   }
+
+  // Incluir nova loja: o mesmo assistente do primeiro cadastro, vazio.
+  function abrirNovaLoja() {
+    resetPartnerForm();
+    shopEditorOpen = true;
+    if (formTitle) formTitle.textContent = "Cadastrar nova loja";
+    switchTab("estabelecimento");
+    formTitle?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  document.getElementById("partner-new-shop")?.addEventListener("click", abrirNovaLoja);
 
   function setPartnerFormMode(editing) {
     if (formTitle) formTitle.textContent = editing ? "Editar dados do lava-jato" : "Cadastrar seu lava-jato";
@@ -2484,7 +2626,7 @@ async function initPartnerPage() {
             <li class="owner-service-row">
               <div class="owner-service-row-main">
                 <strong>${escapeHtml(service.nome || "Serviço")}</strong>
-                <span>${formatMoney(service.preco)} - ${escapeHtml(service.duracao || "duração não informada")}</span>
+                <span>${formatMoney(service.preco)} - ${escapeHtml(formatarDuracao(service.duracao) || "duração não informada")}</span>
               </div>
               <div class="owner-service-row-actions">
                 <button class="btn btn-ghost" type="button" data-go-tab="estabelecimento">Editar</button>
@@ -2679,7 +2821,7 @@ async function initPartnerPage() {
           <input type="hidden" name="denunciaId" />
           <div class="partner-defense-context" data-partner-defense-context></div>
           <div class="field"><label for="partner-defense-text">Sua justificativa</label><textarea id="partner-defense-text" name="respostaLoja" rows="6" minlength="20" maxlength="5000" required placeholder="Explique sua versão e os esclarecimentos relevantes. Mínimo de 20 caracteres."></textarea></div>
-          <div class="field"><label for="partner-defense-files">Comprovantes (PNG, JPG ou PDF, até 4 arquivos de 5 MB)</label><input id="partner-defense-files" type="file" name="anexos" accept="image/png,image/jpeg,application/pdf" multiple /></div>
+          <div class="field"><span class="field-label">Comprovantes (opcional)</span><label class="upload-plus" for="partner-defense-files"><span class="upload-plus-icon" aria-hidden="true">+</span><span class="upload-plus-text">Adicionar comprovantes</span><small>PNG, JPG ou PDF — até 4 arquivos de 5 MB</small><input id="partner-defense-files" type="file" name="anexos" accept="image/png,image/jpeg,application/pdf" multiple class="upload-plus-input" /></label></div>
           <p class="partner-defense-feedback" data-partner-defense-feedback role="status"></p>
           <div class="partner-defense-actions"><button class="btn btn-ghost" type="button" data-defense-back>Voltar</button><button class="btn btn-primary" type="submit">Enviar defesa</button></div>
         </form>
@@ -2704,7 +2846,7 @@ async function initPartnerPage() {
     if (initialData) {
       nameInput.value = initialData.nome || initialData.name || "";
       priceInput.value = initialData.preco ?? initialData.price ?? "";
-      durationInput.value = initialData.duracao || initialData.duration || "";
+      durationInput.value = duracaoParaHHMM(initialData.duracao || initialData.duration) || initialData.duracao || initialData.duration || "";
       descriptionInput.value = initialData.descricao || initialData.description || "";
       if (includedInput) includedInput.value = initialData.inclusos || "";
       if (stepsInput) stepsInput.value = initialData.etapas || "";
@@ -2761,7 +2903,7 @@ async function initPartnerPage() {
       const falha = (mensagem, elemento) => { elemento?.focus(); return `${rotulo}: ${mensagem}`; };
       if (!nome) return falha("informe o nome.", campo("name"));
       if (!/^\d{1,6}([.,]\d{1,2})?$/.test(preco) || Number(preco.replace(",", ".")) <= 0) return falha("o preço deve ser um valor em reais, só com números (ex.: 89,90).", campo("price"));
-      if (!duracao || !/\d/.test(duracao)) return falha("informe a duração com números (ex.: 45 min ou 1h30).", campo("duration"));
+      if (!duracaoCampoValida(duracao)) return falha("informe a duração no formato 00:00 (horas:minutos), ex.: 01:30.", campo("duration"));
       if (!descricao) return falha("informe a descrição.", campo("description"));
     }
     return "";
@@ -2848,6 +2990,7 @@ async function initPartnerPage() {
     resetPartnerForm();
     form.dataset.editingShopId = String(loja.id);
     document.getElementById("partner-shop-name").value = loja.nome || "";
+    document.getElementById("partner-shop-cnpj").value = formatarCnpjCampo(loja.cnpj || "");
     document.getElementById("partner-summary").value = loja.descricao || "";
     document.getElementById("partner-address").value = loja.endereco || "";
     preencherEnderecoSalvo(loja.endereco);
@@ -2994,7 +3137,7 @@ async function initPartnerPage() {
                 <div class="owned-service-item">
                   <div class="owned-service-info">
                     <strong>${escapeHtml(s.nome)}</strong>
-                    <span class="owned-service-meta">R$ ${Number(s.preco || 0).toFixed(2).replace(".", ",")} &bull; ${escapeHtml(s.duracao)}</span>
+                    <span class="owned-service-meta">R$ ${Number(s.preco || 0).toFixed(2).replace(".", ",")} &bull; ${escapeHtml(formatarDuracao(s.duracao))}</span>
                     <span class="owned-service-desc">${escapeHtml(s.descricao)}</span>
                   </div>
                   <div class="owned-shop-actions">
@@ -3050,7 +3193,7 @@ async function initPartnerPage() {
                 <div class="field-grid">
                   <div class="field">
                     <label>Duração</label>
-                    <input type="text" data-inline-service-field="duration" placeholder="Ex: 1h" />
+                    <input type="text" data-inline-service-field="duration" data-duracao inputmode="numeric" maxlength="5" placeholder="00:00" title="Horas e minutos, ex.: 01:30" />
                   </div>
                   <div class="field">
                     <label>Descrição</label>
@@ -3533,7 +3676,7 @@ async function initPartnerPage() {
       editor.dataset.editingServiceId = String(serviceId);
       editor.querySelector('[data-inline-service-field="name"]').value = servico.nome || "";
       editor.querySelector('[data-inline-service-field="price"]').value = servico.preco ?? "";
-      editor.querySelector('[data-inline-service-field="duration"]').value = servico.duracao || "";
+      editor.querySelector('[data-inline-service-field="duration"]').value = duracaoParaHHMM(servico.duracao) || servico.duracao || "";
       editor.querySelector('[data-inline-service-field="description"]').value = servico.descricao || "";
       editor.querySelector('[data-inline-service-field="included"]').value = servico.inclusos || "";
       editor.querySelector('[data-inline-service-field="steps"]').value = servico.etapas || "";
@@ -3569,6 +3712,10 @@ async function initPartnerPage() {
 
       if (!nome || !duracao || !descricao) {
         if (fb) fb.textContent = "Preencha nome, duração e descrição do serviço.";
+        return;
+      }
+      if (!duracaoCampoValida(duracao)) {
+        if (fb) fb.textContent = "Informe a duração no formato 00:00 (horas:minutos), ex.: 01:30.";
         return;
       }
       if (!Number.isFinite(preco) || preco < 0) {
@@ -3659,6 +3806,7 @@ async function initPartnerPage() {
     const editingId = form.dataset.editingShopId || "";
     const formData = new FormData(form);
     const nome = String(formData.get("shopName") || "").trim();
+    const cnpj = String(formData.get("shopCnpj") || "").replace(/\D/g, "");
     const descricao = String(formData.get("summary") || "").trim();
     const endereco = String(formData.get("address") || "").trim();
     const latitude = Number(formData.get("latitude"));
@@ -3750,7 +3898,7 @@ async function initPartnerPage() {
       }
 
       let res;
-      const lojaPayload = { nome, descricao, endereco, latitude, longitude, precoMedio, categoria, fotoUrl, capaUrl: capaUrl || fotoUrl, fotosAdicionais, formasPagamento, politicaCancelamento, agendaDias, agendaHorarios,
+      const lojaPayload = { nome, ...(cnpj ? { cnpj } : {}), descricao, endereco, latitude, longitude, precoMedio, categoria, fotoUrl, capaUrl: capaUrl || fotoUrl, fotosAdicionais, formasPagamento, politicaCancelamento, agendaDias, agendaHorarios,
         capacidadeSimultanea: Number(formData.get('capacidadeSimultanea')),
         agendaFechamento: String(formData.get('agendaFechamento') || ''),
         agendaBloqueios: String(formData.get('agendaBloqueios') || ''),
@@ -3883,6 +4031,13 @@ async function initPartnerPage() {
           const nome = (document.getElementById("partner-shop-name")?.value || "").trim();
           const desc = (document.getElementById("partner-summary")?.value || "").trim();
           if (!nome || !desc) { notify("Preencha o nome e a descrição antes de continuar.", "error"); return; }
+          // CNPJ da loja: obrigatório no cadastro; loja antiga sem CNPJ pode ser editada sem ele.
+          const cnpjLoja = (document.getElementById("partner-shop-cnpj")?.value || "").replace(/\D/g, "");
+          if (cnpjLoja ? !cnpjValidoNoNavegador(cnpjLoja) : !form.dataset.editingShopId) {
+            notify(cnpjLoja ? "CNPJ da loja inválido. Confira os números." : "Informe o CNPJ da loja.", "error");
+            document.getElementById("partner-shop-cnpj")?.focus();
+            return;
+          }
           const erroEndereco = erroEnderecoDoPasso();
           if (erroEndereco) { notify(erroEndereco, "error"); return; }
           const lat = latitudeInput?.value;
@@ -4268,6 +4423,10 @@ async function initPartnerPage() {
     switchTab(cachedShops.length ? initialTab : "estabelecimento");
     // Abre direto a edição quando o parceiro vem do perfil (?editar=ID).
     // Só procura nas lojas do próprio parceiro; o servidor também confere o dono ao salvar.
+    if (new URLSearchParams(window.location.search).get("nova") === "1") {
+      abrirNovaLoja();
+      history.replaceState(null, "", "cadastro-dono.html#estabelecimento");
+    }
     const editarId = new URLSearchParams(window.location.search).get("editar");
     if (editarId) {
       const loja = cachedShops.find((shop) => String(shop.id) === editarId);
@@ -4393,7 +4552,7 @@ function tratarPendenciaEmail(data, tipo, email = "") {
   // O login não envia e-mail nem redireciona à confirmação. Apenas informa um cadastro incompleto.
   const message = data.code === "EMAIL_NECESSARIO"
     ? "Sua conta antiga precisa de um e-mail. Conclua o cadastro uma única vez para entrar."
-    : "Seu cadastro ainda não foi confirmado. Abra o link recebido no e-mail. Depois, basta entrar com sua senha.";
+    : "Seu cadastro ainda não foi confirmado. Digite o código de 6 dígitos enviado ao seu e-mail na tela de confirmação. Depois, basta entrar com sua senha.";
   if (box) {
     box.querySelector("[data-pending-message]").textContent = message;
     box.classList.remove("hidden");
@@ -4452,16 +4611,16 @@ async function initOwnerRegisterPage() {
   if (googleLoginBtn) googleLoginBtn.addEventListener("click", () => {
     window.location.href = "/auth/google?parceiro=1&modo=login&next=cadastro-dono.html";
   });
-  // "Cadastrar com Google" cria a conta e exige o CNPJ antes.
+  // "Cadastrar com Google" cria a conta; o CNPJ é opcional (cada loja informa o seu).
   if (googleRegisterBtn) googleRegisterBtn.addEventListener("click", () => {
     const campoCnpj = document.getElementById("owner-register-cnpj");
     const cnpj = (campoCnpj?.value || "").replace(/\D/g, "");
-    if (!cnpjValidoNoNavegador(cnpj)) {
-      notify("Para cadastrar com Google, informe antes o CNPJ da empresa no formulário abaixo.", "error");
+    if (cnpj && !cnpjValidoNoNavegador(cnpj)) {
+      notify("O CNPJ informado é inválido. Corrija ou deixe o campo vazio.", "error");
       campoCnpj?.focus();
       return;
     }
-    window.location.href = `/auth/google?parceiro=1&modo=cadastro&cnpj=${cnpj}&next=cadastro-dono.html`;
+    window.location.href = `/auth/google?parceiro=1&modo=cadastro${cnpj ? `&cnpj=${cnpj}` : ""}&next=cadastro-dono.html`;
   });
 
   // Tratar retorno do callback Google
@@ -4584,7 +4743,7 @@ async function initOwnerRegisterPage() {
       const termsAccepted = Boolean(formData.get("terms"));
 
       if (!validarEmail(true)) { document.getElementById("owner-register-email")?.focus(); return; }
-      if (!nome || !login || !email || !cnpj || !senha || !senhaConfirm) {
+      if (!nome || !login || !email || !senha || !senhaConfirm) {
         notify("Preencha todos os campos para criar a conta de parceiro.", "error");
         return;
       }
@@ -4593,14 +4752,14 @@ async function initOwnerRegisterPage() {
         notify("Use apenas letras, números, ponto, underline ou hífen no login.", "error");
         return;
       }
-      if (cnpj.length !== 14) { notify("CNPJ deve conter 14 dígitos.", "error"); return; }
+      if (cnpj && cnpj.length !== 14) { notify("CNPJ deve conter 14 dígitos.", "error"); return; }
       if (AutoShinePassword.erroSenha(senha)) { notify(AutoShinePassword.erroSenha(senha), "error"); return; }
       if (senha !== senhaConfirm) { notify("As senhas não coincidem.", "error"); return; }
       if (!termsAccepted) { notify("Você precisa aceitar os termos para criar a conta de parceiro.", "error"); return; }
 
       // Tentar validar CNPJ antes de enviar (mas permitir mesmo se falhar)
       let cnpjValidationWarning = false;
-      try {
+      if (cnpj) try {
         const cnpjRes = await fetch(`/api/validacoes/cnpj/${cnpj}`);
         const cnpjData = await cnpjRes.json();
         if (!cnpjRes.ok || !cnpjData.valido) {
@@ -4624,7 +4783,7 @@ async function initOwnerRegisterPage() {
         const res = await fetch("/api/dono/cadastro", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ nome, login, email: email || undefined, cnpj, senha }),
+          body: JSON.stringify({ nome, login, email: email || undefined, cnpj: cnpj || undefined, senha }),
         });
         const data = await res.json();
         if (data.verificacaoPendente) {
@@ -5044,7 +5203,7 @@ async function initProfilePage() {
       detailTitle.textContent = servico.nome || "Serviço";
       detailDescription.textContent = servico.descricao || "Conheça os detalhes deste serviço.";
       detailPrice.textContent = `R$ ${Number(servico.preco || 0).toFixed(2).replace(".", ",")}`;
-      detailDuration.textContent = servico.duracao || "Consultar";
+      detailDuration.textContent = formatarDuracao(servico.duracao) || "Consultar";
       detailWarrantySummary.textContent = servico.garantia ? "Informada" : "Consultar";
       detailBooking.href = bookingUrl;
 
@@ -5082,7 +5241,7 @@ async function initProfilePage() {
       ? servicos.map((servico) => {
         const nome = escapeHtml(servico.nome || "Serviço");
         const descricao = escapeHtml(servico.descricao || "");
-        const duracao = escapeHtml(servico.duracao || "--");
+        const duracao = escapeHtml(formatarDuracao(servico.duracao) || "--");
         const preco = Number(servico.preco || 0).toLocaleString("pt-BR", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
@@ -5595,7 +5754,7 @@ async function initBookingForm() {
   const serviceSummary = document.createElement('p');
   serviceSummary.className = 'empty-copy';
   serviceSummary.textContent = servicoData
-    ? `Valor do serviço: ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(servicoData.preco)}. Duração: ${servicoData.duracao}. Confira antes de confirmar.`
+    ? `Valor do serviço: ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(servicoData.preco)}. Duração: ${formatarDuracao(servicoData.duracao)}. Confira antes de confirmar.`
     : 'Preço e duração indisponíveis. Selecione novamente o serviço.';
   serviceInput.after(serviceSummary);
   const selectedShopName = lojaData?.nome || shopNameFromQuery || "Lava jato";
@@ -5953,15 +6112,28 @@ async function initReviewsPage() {
 
   renderReviewsList(currentReviews);
 
+  // Com o formulário aberto, o botão do topo some e as ações ficam na barra destacada abaixo dele.
+  function abrirFormularioAvaliacao() {
+    reviewForm.classList.remove("hidden");
+    toggleFormButton.classList.add("hidden");
+    reviewForm.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function fecharFormularioAvaliacao() {
+    reviewForm.reset();
+    reviewForm.dispatchEvent(new Event("upload-reset"));
+    reviewForm.classList.add("hidden");
+    toggleFormButton.classList.remove("hidden");
+  }
+
   toggleFormButton.addEventListener("click", () => {
     if (!requireAuth("avaliar")) return;
-    reviewForm.classList.toggle("hidden");
+    abrirFormularioAvaliacao();
   });
+  document.getElementById("cancel-review-form")?.addEventListener("click", fecharFormularioAvaliacao);
 
   // Vindo do botão "Avaliar estabelecimento" de Meus agendamentos: já abre o formulário.
   if (params.get("avaliar") === "1" && !partnerView && getCurrentUser()) {
-    reviewForm.classList.remove("hidden");
-    reviewForm.scrollIntoView({ behavior: "smooth", block: "start" });
+    abrirFormularioAvaliacao();
   }
 
   reviewForm.addEventListener("submit", guardAction(async (event) => {
@@ -6030,8 +6202,7 @@ async function initReviewsPage() {
       }
     }
 
-    reviewForm.reset();
-    reviewForm.classList.add("hidden");
+    fecharFormularioAvaliacao();
   }));
 }
 
@@ -7081,7 +7252,7 @@ async function initAdminPage() {
       <div class="field-grid">
         <div class="field">
           <label>Duração</label>
-          <input data-admin-service-field="duracao" type="text" value="${escapeHtml(servico.duracao || "")}" placeholder="Ex: 45 min" required />
+          <input data-admin-service-field="duracao" type="text" data-duracao inputmode="numeric" maxlength="5" value="${escapeHtml(duracaoParaHHMM(servico.duracao) || servico.duracao || "")}" placeholder="00:00" title="Horas e minutos, ex.: 01:30" required />
         </div>
         <div class="field admin-service-remove-field">
           <label>&nbsp;</label>
@@ -7503,7 +7674,7 @@ async function initAdminPage() {
             </td>
             <td>
               <strong>${escapeHtml(loja.dono?.nome || "-")}</strong>
-              <p class="empty-copy">${escapeHtml(loja.dono?.login || "")}</p>
+              <p class="empty-copy">${escapeHtml(loja.dono?.login || "")}</p><p class="empty-copy">${escapeHtml(loja.dono?.email || "")}</p><p class="empty-copy">CNPJ da loja: ${escapeHtml(formatarCnpjCampo(loja.cnpj) || "não informado")}</p>
             </td>
             <td>${totalServicos}</td>
             <td>${avg !== "-" ? `&#9733; ${avg}` : "-"}</td>
@@ -7575,7 +7746,7 @@ async function initAdminPage() {
         return `
         <tr>
           <td><strong>${escapeHtml(dono.nome)}</strong><p class="empty-copy">#${dono.id}</p></td>
-          <td>${escapeHtml(dono.login)}<p class="empty-copy">${escapeHtml(dono.cnpj || "-")}</p></td>
+          <td>${escapeHtml(dono.login)}<p class="empty-copy">${escapeHtml(dono.email || "sem e-mail")}</p><p class="empty-copy">${escapeHtml(dono.cnpj || "-")}</p></td>
           <td>${dono._count?.lojas || 0}</td>
           <td>${formatAdminDate(dono.createdAt)}</td>
           <td>${statusBadge(status)}</td>
@@ -7604,7 +7775,7 @@ async function initAdminPage() {
       bookingsTbody.innerHTML = agendamentos.length ? agendamentos.map((item) => `
         <tr>
           <td><strong>${escapeHtml(item.usuario?.nome || item.nomeCliente || "Cliente")}</strong><p class="empty-copy">${escapeHtml(item.usuario?.email || item.emailCliente || "-")}</p></td>
-          <td>${escapeHtml(item.loja?.nome || "-")}</td>
+          <td>${escapeHtml(item.lojaNome || item.loja?.nome || "-")}</td>
           <td>${escapeHtml(bookingServiceName(item))}<p class="empty-copy">${escapeHtml(bookingPriceLabel(item))} · ${escapeHtml(bookingDurationLabel(item))}</p></td>
           <td>${escapeHtml(item.data)} ${escapeHtml(item.hora)}</td>
           <td>${statusBadge(item.status)}</td>
@@ -7665,7 +7836,7 @@ async function initAdminPage() {
         return `
         <tr>
           <td><strong>${escapeHtml(report.tipo)}</strong><p class="empty-copy">${escapeHtml(report.usuario?.email || "sem usuário")}</p></td>
-          <td>${escapeHtml(report.loja?.nome || target)}</td>
+          <td>${escapeHtml(report.loja?.nome || report.lojaNome || target)}</td>
           <td>${escapeHtml(report.motivo)}</td>
           <td>${formatAdminDate(report.createdAt)}</td>
           <td>${statusBadge(report.status)}</td>
@@ -8023,7 +8194,33 @@ async function initAdminPage() {
     });
   });
   shopApprovalFilter?.addEventListener("change", loadShops);
-  adminDashboardRefreshBtn?.addEventListener("click", refreshAdminData);
+  // Dashboard se atualiza sozinho a cada 30 s (com a aba visível); o botão força na hora.
+  const adminDashboardUpdatedAt = document.getElementById("admin-dashboard-updated-at");
+  function marcarDashboardAtualizado() {
+    if (adminDashboardUpdatedAt) adminDashboardUpdatedAt.textContent = `Atualizado às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+  }
+  const painelAdminVisivel = () => !document.hidden && getAdminToken() && !managementShell.classList.contains("hidden");
+  adminDashboardRefreshBtn?.addEventListener("click", async () => {
+    adminDashboardRefreshBtn.disabled = true;
+    adminDashboardRefreshBtn.textContent = "Atualizando...";
+    try {
+      await refreshAdminData();
+      marcarDashboardAtualizado();
+    } finally {
+      adminDashboardRefreshBtn.disabled = false;
+      adminDashboardRefreshBtn.textContent = "Atualizar";
+    }
+  });
+  setInterval(async () => {
+    if (!painelAdminVisivel()) return;
+    await loadDashboard();
+    marcarDashboardAtualizado();
+  }, 30000);
+  document.addEventListener("visibilitychange", async () => {
+    if (!painelAdminVisivel()) return;
+    await loadDashboard();
+    marcarDashboardAtualizado();
+  });
   adminChartModeButtons.forEach((button) => {
     button.addEventListener("click", () => {
       const metric = button.dataset.adminChartType;
@@ -8166,9 +8363,9 @@ async function initAdminPage() {
         if (!selectedAdminReport) throw new Error("Não foi possível carregar os detalhes desta denúncia.");
         const report = selectedAdminReport;
         const date = formatAdminDate(report.createdAt);
-        if (reportDialogTitle) reportDialogTitle.textContent = `${report.loja?.nome || "Denúncia"} · ${report.motivo}`;
+        if (reportDialogTitle) reportDialogTitle.textContent = `${report.loja?.nome || report.lojaNome || "Denúncia"} · ${report.motivo}`;
         if (reportAccusation) {
-          reportAccusation.innerHTML = `<p><strong>Cliente:</strong> ${escapeHtml(report.usuario?.nome || "Não identificado")}</p><p><strong>Data:</strong> ${escapeHtml(date)}</p><p><strong>Motivo:</strong> ${escapeHtml(report.motivo)}</p><p>${escapeHtml(report.detalhes || "Sem detalhes adicionais informados.")}</p>`;
+          reportAccusation.innerHTML = `<p><strong>Cliente:</strong> ${escapeHtml(report.usuario?.nome || report.nomeCliente || "Não identificado")}</p><p><strong>Data:</strong> ${escapeHtml(date)}</p><p><strong>Motivo:</strong> ${escapeHtml(report.motivo)}</p><p>${escapeHtml(report.detalhes || "Sem detalhes adicionais informados.")}</p>`;
         }
         if (reportDefense) {
           let attachments = [];

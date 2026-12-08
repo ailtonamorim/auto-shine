@@ -29,17 +29,43 @@ function opcoesCookie() {
   return { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" };
 }
 
-function setAuthCookie(res, token) {
-  const papel = papelDoToken(jwt.decode(token));
-  if (!COOKIE_POR_PAPEL[papel]) return;
-  res.cookie(COOKIE_POR_PAPEL[papel], token, { ...opcoesCookie(), maxAge: duracaoSessaoMs() });
+/**
+ * Um cookie por conta (ex.: autoshine_cliente_12): dois clientes logados em abas diferentes
+ * do mesmo navegador não apagam nem trocam o acesso um do outro às páginas.
+ */
+function idDaConta(payload, papel) {
+  const id = papel === "partner" ? payload?.donoId : papel === "client" ? payload?.id : null;
+  return Number.isSafeInteger(Number(id)) && Number(id) > 0 ? Number(id) : null;
 }
 
-/** Logout: encerra só o perfil informado; sem perfil, encerra todos (comportamento antigo). */
-function clearAuthCookie(res, papel) {
+function nomeDoCookie(papel, contaId) {
+  return contaId ? `${COOKIE_POR_PAPEL[papel]}_${contaId}` : COOKIE_POR_PAPEL[papel];
+}
+
+function setAuthCookie(res, token) {
+  const payload = jwt.decode(token);
+  const papel = papelDoToken(payload);
+  if (!COOKIE_POR_PAPEL[papel]) return;
+  res.cookie(nomeDoCookie(papel, idDaConta(payload, papel)), token, { ...opcoesCookie(), maxAge: duracaoSessaoMs() });
+}
+
+/**
+ * Logout: encerra só o perfil informado; sem perfil, encerra todos (comportamento antigo).
+ * Com a conta informada (contaId), apaga só o cookie dela: a outra conta do mesmo perfil,
+ * aberta em outra aba, continua com acesso.
+ */
+function clearAuthCookie(res, papel, { req, contaId } = {}) {
   const { httpOnly, sameSite, path } = opcoesCookie();
   const papeis = COOKIE_POR_PAPEL[papel] ? [papel] : Object.keys(COOKIE_POR_PAPEL);
-  papeis.forEach((p) => res.clearCookie(COOKIE_POR_PAPEL[p], { httpOnly, sameSite, path }));
+  const conta = Number.isSafeInteger(Number(contaId)) && Number(contaId) > 0 ? Number(contaId) : null;
+  const nomes = new Set();
+  papeis.forEach((p) => {
+    nomes.add(COOKIE_POR_PAPEL[p]);
+    if (conta && COOKIE_POR_PAPEL[papel]) return nomes.add(nomeDoCookie(p, conta));
+    // Sem a conta: encerra todas as contas desse perfil guardadas no navegador.
+    Object.keys(req ? lerCookies(req) : {}).filter((nome) => nome.startsWith(`${COOKIE_POR_PAPEL[p]}_`)).forEach((nome) => nomes.add(nome));
+  });
+  nomes.forEach((nome) => res.clearCookie(nome, { httpOnly, sameSite, path }));
   res.clearCookie(cookieLegado, { httpOnly, sameSite, path });
 }
 
@@ -64,7 +90,9 @@ function papelDoCookie(valor) {
 // no cabeçalho e conferindo versão do login, e-mail confirmado e bloqueio (contaAtual).
 function temSessaoDoPapel(req, papel) {
   const cookies = lerCookies(req);
-  return papelDoCookie(cookies[COOKIE_POR_PAPEL[papel]]) === papel || papelDoCookie(cookies[cookieLegado]) === papel;
+  const base = COOKIE_POR_PAPEL[papel];
+  const doPapel = Object.entries(cookies).filter(([nome]) => nome === base || nome.startsWith(`${base}_`));
+  return doPapel.some(([, valor]) => papelDoCookie(valor) === papel) || papelDoCookie(cookies[cookieLegado]) === papel;
 }
 
 // Cada página confere só o cookie do perfil que ela exige. Uma página de cliente

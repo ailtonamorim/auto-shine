@@ -34,10 +34,10 @@ Contados por IP + método + caminho, em memória (zeram quando o servidor reinic
 | POST | `/api/auth/login` | 🌐 | `email, senha` | Devolve `{ token, user }` |
 | GET | `/api/auth/me` | 👤 | — | Dados da sessão atual |
 | GET | `/api/auth/config` | 🌐 | — | Diz ao front se o login com Google está ativo |
-| POST | `/api/auth/logout` | 🌐 | — | Apaga o cookie |
+| POST | `/api/auth/logout` | 🌐 | `?papel=`, `?conta=` | Apaga o cookie da conta informada (um cookie por conta: outra conta aberta em outra aba continua logada) |
 | GET | `/auth/google` | 🌐 | `?next=`, `?modo=cadastro`, `?parceiro=1`, `?cnpj=` | Inicia o login com Google |
 | GET | `/auth/google/callback` | 🌐 | — | Retorno do Google; redireciona com o token |
-| GET | `/auth/logout` | 🌐 | `?papel=` | Sai e redireciona |
+| GET | `/auth/logout` | 🌐 | `?conta=` | Sai da conta de cliente informada e redireciona |
 | GET | `/api/profile` | 👤 | — | Dados, foto e endereços |
 | PUT | `/api/profile` | 👤 | `nome, telefone, ...` | Atualiza dados pessoais |
 | POST | `/api/profile/avatar` | 👤 | imagem em base64 | Troca a foto (passa pela moderação) |
@@ -47,12 +47,16 @@ Contados por IP + método + caminho, em memória (zeram quando o servidor reinic
 | PUT | `/api/profile/address/:id` | 👤 | endereço | Atualiza endereço |
 | DELETE | `/api/profile/address/:id` | 👤 | — | Remove endereço |
 
+## Textos impróprios
+
+Toda rota `/api` (exceto `/api/admin`) que recebe JSON em `POST`, `PUT` ou `PATCH` passa pelo middleware `texto-improprio`: se algum texto livre tiver palavra obscena ou ofensiva, a resposta é 400 com `{ error, campo }`. Senha, e-mail, login, documentos, links, imagens, datas e códigos ficam de fora. A lista fica em `public/assets/js/texto-improprio.js`, usada também pelo navegador antes de enviar os formulários.
+
 ## Verificação de e-mail e senha
 
 | Método | Rota | Acesso | Corpo | Descrição |
 | --- | --- | --- | --- | --- |
-| POST | `/api/verificacao-email/solicitar` | 🌐 | `email` | Reenvia o link (válido por 24 h) |
-| POST | `/api/verificacao-email/confirmar` | 🌐 | `token` | Confirma o e-mail |
+| POST | `/api/verificacao-email/solicitar` | 🌐 | `email, tipo` | Envia um novo código de 6 dígitos (válido por 30 min) |
+| POST | `/api/verificacao-email/confirmar` | 🌐 | `email, tipo, codigo` | Confirma o e-mail com o código. Errado: `EMAIL_CODIGO_INVALIDO`; na 5ª tentativa: `EMAIL_CODIGO_BLOQUEADO` (pedir novo código) |
 | POST | `/api/verificacao-email/vincular` | 🌐 | dados do parceiro | Vincula um e-mail a um parceiro antigo sem e-mail |
 | POST | `/api/reset-senha/solicitar` | 🌐 | `email` | Envia link de recuperação (válido por 1 h). Responde igual exista ou não a conta |
 | POST | `/api/reset-senha/confirmar` | 🌐 | `token`, nova senha | Define a nova senha |
@@ -65,10 +69,10 @@ Contados por IP + método + caminho, em memória (zeram quando o servidor reinic
 | GET | `/api/lojas/:id` | 🌐 | — | Perfil completo da loja |
 | GET | `/api/lojas/:id/disponibilidade` | 🌐 | `?servicoId=&data=AAAA-MM-DD&ignorarAgendamentoId=` | Horários com vaga no dia |
 | GET | `/api/lojas/minhas` | 🏪 | — | Lojas do parceiro logado |
-| POST | `/api/lojas` | 🏪 | dados da loja | Cria loja (fica aguardando aprovação) |
+| POST | `/api/lojas` | 🏪 | dados da loja | Cria loja (fica aguardando aprovação). Exige `cnpj` válido, que não pode ser de loja de outro parceiro |
 | PUT | `/api/lojas/:id` | 🏪 | dados da loja | Atualiza a própria loja |
-| DELETE | `/api/lojas/:id` | 🏪 | — | Exclui a própria loja e seus dados |
-| POST | `/api/lojas/:lojaId/servicos` | 🏪 | `nome, descricao, preco, duracao, inclusos, etapas, produtos, orientacoes, garantia` | Cria serviço |
+| DELETE | `/api/lojas/:id` | 🏪 | — | Exclui a própria loja e seus dados. Loja com agendamentos não pode ser excluída (409), para não apagar o histórico |
+| POST | `/api/lojas/:lojaId/servicos` | 🏪 | `nome, descricao, preco, duracao, inclusos, etapas, produtos, orientacoes, garantia` | Cria serviço (`duracao` no formato `HH:MM`) |
 | PUT | `/api/lojas/:lojaId/servicos/:id` | 🏪 | idem | Atualiza serviço |
 | DELETE | `/api/lojas/:lojaId/servicos/:id` | 🏪 | — | Remove serviço |
 
@@ -101,7 +105,7 @@ Contados por IP + método + caminho, em memória (zeram quando o servidor reinic
 | GET | `/api/favoritos` | 👤 | — | Lojas favoritas |
 | POST | `/api/favoritos/:lojaId` | 👤 | — | Favorita |
 | DELETE | `/api/favoritos/:lojaId` | 👤 | — | Desfavorita |
-| POST | `/api/denuncias` | 👤 | `tipo, motivo, detalhes, lojaId?, avaliacaoId?, agendamentoId?` | Abre denúncia |
+| POST | `/api/denuncias` | 👤 | `tipo, motivo, detalhes, lojaId?, avaliacaoId?, agendamentoId?` | Abre denúncia. Denúncia de loja exige `agendamentoId` de um agendamento do próprio cliente nessa loja (403 se não houver) |
 | POST | `/api/denuncias/:id/responder` | 🏪 | `respostaLoja` + anexos (multipart) | Defesa do parceiro |
 | GET | `/api/denuncias/:id/anexos/:filename` | 🏪 | — | Baixa anexo da própria defesa |
 
@@ -109,7 +113,7 @@ Contados por IP + método + caminho, em memória (zeram quando o servidor reinic
 
 | Método | Rota | Acesso | Corpo | Descrição |
 | --- | --- | --- | --- | --- |
-| POST | `/api/dono/cadastro` | 🌐 | `nome, login, email, cnpj, senha` | Cadastra parceiro (CNPJ validado) |
+| POST | `/api/dono/cadastro` | 🌐 | `nome, login, email, cnpj?, senha` | Cadastra parceiro (CNPJ opcional; se vier, é validado) |
 | POST | `/api/dono/login` | 🌐 | `login, senha` | Devolve `{ token, dono }` |
 | GET | `/api/dono/me` | 🏪 | — | Perfil |
 | PUT | `/api/dono/me` | 🏪 | dados do perfil | Atualiza perfil (devolve novo token) |

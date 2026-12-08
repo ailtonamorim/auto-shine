@@ -12,6 +12,8 @@ model Usuario {
   emailVerificacaoToken     String?   @unique
   emailVerificacaoExpiraEm  DateTime?
   emailVerificacaoEnviadaEm DateTime?
+  /// Tentativas erradas do código de confirmação (o código é invalidado na 5ª).
+  emailVerificacaoTentativas Int      @default(0)
 
   authVersion      Int               @default(0)
   id               Int               @id @default(autoincrement())
@@ -59,6 +61,8 @@ model Dono {
   emailVerificacaoToken     String?   @unique
   emailVerificacaoExpiraEm  DateTime?
   emailVerificacaoEnviadaEm DateTime?
+  /// Tentativas erradas do código de confirmação (o código é invalidado na 5ª).
+  emailVerificacaoTentativas Int      @default(0)
 
   authVersion      Int       @default(0)
   id               Int       @id @default(autoincrement())
@@ -100,6 +104,8 @@ model Loja {
   statusAprovacao      String        @default("aprovada")
   healthStatus         String        @default("healthy") @map("health_status")
   healthReasons        String[]      @default([]) @map("health_reasons")
+  /// CNPJ da loja: um parceiro pode ter várias lojas, cada uma com o seu CNPJ.
+  cnpj                 String?
   donoId               Int
   dono                 Dono          @relation(fields: [donoId], references: [id])
   servicos             ServicoLoja[]
@@ -112,6 +118,7 @@ model Loja {
   updatedAt            DateTime      @updatedAt
 
   @@index([inativoAte])
+  @@index([cnpj])
 }
 
 model ServicoLoja {
@@ -147,6 +154,8 @@ model Agendamento {
   notas                String?
   status               String                 @default("pendente")
   nomeCliente          String?
+  /// Nome da loja no momento da reserva: o histórico não muda se a loja for renomeada.
+  lojaNome             String?
   emailCliente         String?
   valorServico         Float?
   codigoRetirada       String?                @unique
@@ -192,6 +201,10 @@ model Denuncia {
   anexosResposta  String?
   dataResposta    DateTime?
   parecerAdmin    String?
+  /// Cópias dos nomes no momento da denúncia: o histórico continua legível mesmo se a conta
+  /// for renomeada ou excluída.
+  nomeCliente     String?
+  lojaNome        String?
   usuarioId       Int?
   lojaId          Int?
   avaliacaoId     Int?
@@ -271,6 +284,7 @@ enum NotificacaoTipo {
   CANCELAMENTO_ESTABELECIMENTO
   ALTERACAO_ADMIN
   EXPIRACAO_AUTOMATICA
+  LOJA_APROVADA
 }
 
 enum DestinatarioTipo {

@@ -32,9 +32,36 @@ test('cada perfil grava o próprio cookie, sem sobrescrever o dos outros', () =>
   setAuthCookie(res, cliente);
   setAuthCookie(res, parceiro);
   setAuthCookie(res, admin);
-  assert.equal(res.cookies.autoshine_cliente, cliente);
-  assert.equal(res.cookies.autoshine_parceiro, parceiro);
+  assert.equal(res.cookies.autoshine_cliente_1, cliente);
+  assert.equal(res.cookies.autoshine_parceiro_2, parceiro);
   assert.equal(res.cookies.autoshine_admin, admin);
+});
+
+// Dois clientes em abas diferentes do mesmo navegador: cada conta tem o próprio cookie.
+const outroCliente = gerarTokenUsuario({ id: 7, nome: 'Outro', email: 'o@x.local' });
+
+test('dois clientes no mesmo navegador gravam cookies separados', () => {
+  const res = respostaFalsa();
+  setAuthCookie(res, cliente);
+  setAuthCookie(res, outroCliente);
+  assert.equal(res.cookies.autoshine_cliente_1, cliente);
+  assert.equal(res.cookies.autoshine_cliente_7, outroCliente);
+});
+
+test('logout de um cliente apaga só o cookie da conta dele; o outro cliente continua com acesso', () => {
+  const res = respostaFalsa();
+  clearAuthCookie(res, 'client', { contaId: '7' });
+  assert.ok(res.limpos.includes('autoshine_cliente_7'));
+  assert.ok(!res.limpos.includes('autoshine_cliente_1'));
+  assert.equal(abrir('meus-agendamentos.html', { autoshine_cliente_1: cliente }).liberada, true);
+});
+
+test('logout sem informar a conta encerra todos os clientes do navegador', () => {
+  const res = respostaFalsa();
+  const req = { headers: { cookie: `autoshine_cliente_1=${cliente}; autoshine_cliente_7=${outroCliente}; autoshine_parceiro_2=${parceiro}` } };
+  clearAuthCookie(res, 'client', { req });
+  assert.ok(res.limpos.includes('autoshine_cliente_1') && res.limpos.includes('autoshine_cliente_7'));
+  assert.ok(!res.limpos.includes('autoshine_parceiro_2'));
 });
 
 test('cliente e parceiro logados no mesmo navegador: "Meus agendamentos" abre a página do cliente', () => {

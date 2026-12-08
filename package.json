@@ -28,7 +28,8 @@
     "test:sessao": "node --test tests/sessao-por-perfil.test.js",
     "test:reinicio": "node --test tests/reinicio-servidor.test.js",
     "test:moderacao": "node --test tests/moderacao-imagem.test.js",
-    "test:auditoria": "node --test tests/auditoria.test.js"
+    "test:auditoria": "node --test tests/auditoria.test.js",
+    "test:texto": "node --test tests/texto-improprio.test.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"

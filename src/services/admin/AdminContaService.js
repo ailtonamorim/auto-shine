@@ -11,7 +11,7 @@ const usuarioSelect = {
   _count: { select: { agendamentos: true, avaliacoes: true, denuncias: true } },
 };
 const donoSelect = {
-  id: true, nome: true, login: true, cnpj: true, googleId: true, bloqueado: true, suspensoAte: true, createdAt: true,
+  id: true, nome: true, login: true, email: true, emailVerificadoEm: true, cnpj: true, googleId: true, bloqueado: true, suspensoAte: true, createdAt: true,
   _count: { select: { lojas: true } },
 };
 

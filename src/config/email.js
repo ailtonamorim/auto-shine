@@ -53,8 +53,30 @@ async function enviarMensagem({ para, nome, link, assunto, titulo, descricao, bo
 async function enviarEmailReset({ para, nome, token, tipo }) {
   return enviarMensagem({ para, nome, link: linkConta("/reset-senha.html", tipo, token), assunto: "Recuperação de senha — AutoShine", titulo: "Redefinir sua senha", descricao: "Recebemos uma solicitação para redefinir a senha da sua conta no AutoShine.", botao: "Redefinir senha", prazo: "1 hora" });
 }
-async function enviarEmailVerificacao({ para, nome, token, tipo }) {
-  return enviarMensagem({ para, nome, link: linkConta("/verificar-email.html", tipo, token, true), assunto: "Confirme seu e-mail — AutoShine", titulo: "Confirme seu e-mail", descricao: "Confirme este endereço para ativar sua conta. Este mesmo e-mail será usado para recuperar sua senha.", botao: "Confirmar meu e-mail", prazo: "24 horas" });
+/**
+ * Confirmação de e-mail: o código de 6 dígitos é o que confirma a conta.
+ * O botão só abre a tela onde o código é digitado (o link sozinho não confirma nada).
+ */
+async function enviarEmailVerificacao({ para, nome, codigo, tipo }) {
+  if (!emailTransporter) throw new Error("EMAIL_NOT_CONFIGURED");
+  const url = new URL("/verificar-email.html", baseApp().origin);
+  url.searchParams.set("tipo", tipo);
+  const link = url.href;
+  const resultado = await emailTransporter.sendMail({
+    from: de(), to: para, subject: `${codigo} é o seu código de confirmação — AutoShine`,
+    text: `Olá, ${nome}!
+Seu código de confirmação do AutoShine é: ${codigo}
+Digite este código na tela de confirmação: ${link}
+O código vale por 30 minutos. Se não foi você, ignore este e-mail.`,
+    html: `<div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px">
+      <h2>Confirme seu e-mail</h2><p>Olá, <strong>${escapeHtml(nome)}</strong>!</p>
+      <p>Digite o código abaixo na tela de confirmação para ativar sua conta. Este mesmo e-mail será usado para recuperar sua senha.</p>
+      <p style="font-size:32px;font-weight:700;letter-spacing:8px;margin:20px 0;padding:14px;background:#f4f6fa;border-radius:8px;text-align:center">${escapeHtml(codigo)}</p>
+      <p>O código vale por <strong>30 minutos</strong>.</p>
+      <a href="${escapeHtml(link)}" style="display:inline-block;margin:16px 0;padding:12px 28px;background:#2f7fff;color:#fff;border-radius:8px;text-decoration:none;font-weight:600">Abrir tela de confirmação</a>
+      <p>Se não foi você, ignore este e-mail.</p><p>AutoShine — LavaJá</p></div>`,
+  });
+  if (!resultado.accepted?.length) throw new Error("EMAIL_NOT_ACCEPTED");
 }
 function emailConfigurado() {
   return Boolean(emailTransporter);

@@ -41,26 +41,27 @@ class ParceiroService {
   }
 
   async cadastrar({ nome, login, cnpj, email, senha } = {}) {
-    if (!nome || !login || !cnpj || !email || !senha) throw new HttpError(400, "Preencha todos os campos.");
+    // O CNPJ é opcional na conta: cada loja informa o seu ao ser cadastrada.
+    if (!nome || !login || !email || !senha) throw new HttpError(400, "Preencha todos os campos.");
     const loginNorm = normalizarLoginDono(login);
     const cnpjNorm = normalizarCnpj(cnpj);
     const emailNorm = email ? normalizarEmail(email) : null;
     if (loginNorm.length < 4) throw new HttpError(400, "Login deve ter pelo menos 4 caracteres.");
-    if (!cnpjTemDigitoValido(cnpjNorm)) throw new HttpError(400, "CNPJ inválido.");
+    if (cnpjNorm && !cnpjTemDigitoValido(cnpjNorm)) throw new HttpError(400, "CNPJ inválido.");
     const erroSenhaNova = erroSenha(senha);
     if (erroSenhaNova) throw new HttpError(400, erroSenhaNova);
     if (typeof email !== "string" || !emailValido(emailNorm)) throw new HttpError(400, "Email inválido.");
     this.verificacao.exigirEnvioEmail();
-    await this.avisarCnpjNaReceita(cnpjNorm);
+    if (cnpjNorm) await this.avisarCnpjNaReceita(cnpjNorm);
     if (await this.donos.buscarPorLogin(loginNorm)) throw new HttpError(409, "Este login ja esta em uso.");
-    if (await this.donos.buscarPorCnpj(cnpjNorm)) throw new HttpError(409, "Este CNPJ ja esta cadastrado no sistema.");
+    if (cnpjNorm && await this.donos.buscarPorCnpj(cnpjNorm)) throw new HttpError(409, "Este CNPJ ja esta cadastrado no sistema.");
     if (emailNorm && await this.donos.buscarPorEmail(emailNorm)) throw new HttpError(409, "Este e-mail já está em uso por outra empresa.");
     // Um e-mail pertence a um só perfil: não cria empresa com o e-mail de um cliente.
     if (emailNorm && this.usuarios && await this.usuarios.buscarPorEmail(emailNorm)) {
       throw new HttpError(409, "Este e-mail já está cadastrado como conta de cliente. Use o e-mail da empresa.");
     }
     const senhaHash = await bcrypt.hash(senha, 10);
-    return this.donos.criar({ nome: String(nome).trim(), login: loginNorm, cnpj: cnpjNorm, email: emailNorm, senha: senhaHash });
+    return this.donos.criar({ nome: String(nome).trim(), login: loginNorm, cnpj: cnpjNorm || null, email: emailNorm, senha: senhaHash });
   }
 
   /** A consulta à Receita só gera aviso: a BrasilAPI pode estar fora do ar ou desatualizada. */

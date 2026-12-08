@@ -80,6 +80,7 @@
               <button type="button" class="admin-period-btn" data-admin-period="custom" aria-pressed="false">Personalizado</button>
             </div>
             <button id="admin-dashboard-refresh-btn" class="btn btn-ghost" type="button">Atualizar</button>
+            <span id="admin-dashboard-updated-at" class="admin-period-label" aria-live="polite"></span>
           </div>
         </div>
         <form id="admin-custom-date-form" class="admin-custom-date-form hidden" novalidate>
@@ -515,7 +516,7 @@
             <thead>
               <tr>
                 <th>Dono</th>
-                <th>Login/CNPJ</th>
+                <th>Login / e-mail / CNPJ</th>
                 <th>Lojas</th>
                 <th>Cadastro</th>
                 <th>Status</th>
@@ -722,6 +723,7 @@
   </div>
 
   <script src="assets/js/politica-senha.js"></script>
+  <script src="assets/js/texto-improprio.js"></script>
   <script src="assets/js/app.js"></script>
 </body>
 </html>

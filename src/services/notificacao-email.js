@@ -46,7 +46,28 @@ function textos(tipo, dest, p) {
 // Motivos gerados automaticamente não acrescentam informação.
 const SEM_MOTIVO = new Set(['NOVA_SOLICITACAO', 'CONFIRMACAO', 'FINALIZACAO']);
 
+// E-mails sobre a loja (não sobre um agendamento): por enquanto, a aprovação pelo admin.
+function montarEmailLoja(notificacao, { link }) {
+  const p = notificacao.payload || {};
+  const nome = p.destinatarioNome || 'Parceiro';
+  const loja = p.loja?.nome || 'Sua loja';
+  const titulo = 'Sua loja foi aprovada';
+  const abertura = `${loja} foi aprovada pela equipe AutoShine e já aparece para os clientes no marketplace. A partir de agora ela pode receber agendamentos.`;
+  const assunto = `${titulo} — ${loja}`;
+  const texto = [`Olá, ${nome}!`, '', abertura, '', `Abrir painel do parceiro: ${link}`, '', 'Você recebe este e-mail porque cadastrou uma loja no AutoShine.'].join('\n');
+  const html = `<div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#1d2433">
+    <h2 style="margin:0 0 12px">${escapeHtml(titulo)}</h2>
+    <p>Olá, <strong>${escapeHtml(nome)}</strong>!</p>
+    <p>${escapeHtml(abertura)}</p>
+    ${p.loja?.endereco ? `<p style="color:#5b6372">${escapeHtml(p.loja.endereco)}</p>` : ''}
+    <a href="${escapeHtml(link)}" style="display:inline-block;margin:20px 0;padding:12px 28px;background:#2f7fff;color:#fff;border-radius:8px;text-decoration:none;font-weight:600">Abrir painel do parceiro</a>
+    <p style="font-size:12px;color:#7a8191">Você recebe este e-mail porque cadastrou uma loja no AutoShine.</p>
+    <p style="font-size:12px;color:#7a8191">AutoShine — LavaJá</p></div>`;
+  return { assunto, texto, html };
+}
+
 function montarEmailNotificacao(notificacao, { link }) {
+  if (notificacao.tipo === 'LOJA_APROVADA') return montarEmailLoja(notificacao, { link });
   const p = notificacao.payload || {}, tipo = notificacao.tipo, dest = notificacao.destinatarioTipo;
   const [titulo, abertura] = textos(tipo, dest, p);
   const nome = p.destinatarioNome || (dest === 'CLIENTE' ? 'Cliente' : 'Parceiro');

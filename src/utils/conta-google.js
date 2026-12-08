@@ -11,7 +11,7 @@ function erroGoogle(codigo) {
  * Encontra ou cria a conta Google do perfil pedido (usuario = cliente, dono = parceiro).
  * - criar=false: só entra em conta que já existe; sem conta, lança GOOGLE_SEM_CONTA.
  * - Um e-mail pertence a um só perfil: não cria parceiro com e-mail de cliente, nem o contrário.
- * - Parceiro novo precisa de CNPJ válido e ainda não cadastrado.
+ * - Parceiro novo pode informar CNPJ (opcional); se informar, precisa ser válido e ainda não cadastrado.
  */
 async function obterContaGoogle(user, tipo, { criar = true, cnpj = null } = {}) {
   const email = normalizarEmail(user.email);
@@ -40,10 +40,13 @@ async function obterContaGoogle(user, tipo, { criar = true, cnpj = null } = {}) 
 
     const data = { nome: user.name || email.split("@")[0], email, googleId: user.id, emailVerificadoEm: new Date() };
     if (tipo === "dono") {
+      // CNPJ opcional: cada loja informa o seu ao ser cadastrada.
       const cnpjNorm = normalizarCnpj(cnpj || "");
-      if (!cnpjTemDigitoValido(cnpjNorm)) throw erroGoogle("CNPJ_INVALIDO");
-      if (await model.findFirst({ where: { cnpj: cnpjNorm } })) throw erroGoogle("CNPJ_EM_USO");
-      data.cnpj = cnpjNorm;
+      if (cnpjNorm) {
+        if (!cnpjTemDigitoValido(cnpjNorm)) throw erroGoogle("CNPJ_INVALIDO");
+        if (await model.findFirst({ where: { cnpj: cnpjNorm } })) throw erroGoogle("CNPJ_EM_USO");
+        data.cnpj = cnpjNorm;
+      }
       const base = email.split("@")[0].replace(/[^a-z0-9._-]/g, "").slice(0, 20) || "parceiro";
       let login = base, i = 1;
       while (await model.findUnique({ where: { login } })) login = `${base}${i++}`;

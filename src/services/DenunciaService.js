@@ -11,8 +11,9 @@ const MOTIVOS_LOJA = new Set([
 
 /** Denúncias abertas pelos clientes contra lojas, avaliações ou agendamentos. */
 class DenunciaService {
-  constructor({ denuncias, lojas, avaliacoes, agendamentos, notificacoes }) {
+  constructor({ denuncias, lojas, avaliacoes, agendamentos, notificacoes, usuarios }) {
     this.denuncias = denuncias;
+    this.usuarios = usuarios;
     this.lojas = lojas;
     this.avaliacoes = avaliacoes;
     this.agendamentos = agendamentos;
@@ -39,6 +40,13 @@ class DenunciaService {
       usuarioId,
     };
     Object.assign(data, await this.alvo(tipo, { lojaId, avaliacaoId, agendamentoId, usuarioId }));
+    // Cópia dos nomes: a denúncia continua legível se a conta ou a loja mudar de nome ou for excluída.
+    const [usuario, loja] = await Promise.all([
+      this.usuarios?.buscarPorId?.(usuarioId, { select: { nome: true } }),
+      data.lojaId ? this.lojas.buscarPorId(data.lojaId, { select: { nome: true } }) : null,
+    ]);
+    data.nomeCliente = usuario?.nome || null;
+    data.lojaNome = loja?.nome || null;
 
     return this.denuncias.transacao(async (tx) => {
       const criada = await this.denuncias.criar(data, {}, tx);
@@ -61,7 +69,11 @@ class DenunciaService {
       if (!lojaId) throw new HttpError(400, "Informe a loja denunciada.");
       const loja = await this.lojas.buscarPorId(lojaId, { select: { id: true } });
       if (!loja) throw new HttpError(404, "Loja não encontrada.");
-      return { lojaId: loja.id };
+      // A denúncia é uma tratativa interna entre cliente e loja: precisa de um agendamento do cliente nela.
+      if (!agendamentoId) throw new HttpError(400, "Para denunciar a loja, selecione um agendamento seu nela.");
+      const agendamento = await this.agendamentos.buscarPrimeiro({ id: agendamentoId, usuarioId, lojaId: loja.id }, { select: { id: true } });
+      if (!agendamento) throw new HttpError(403, "Só é possível denunciar uma loja em que você tem um agendamento.");
+      return { lojaId: loja.id, agendamentoId: agendamento.id };
     }
     if (tipo === "avaliacao") {
       if (!avaliacaoId) throw new HttpError(400, "Informe a avaliação denunciada.");

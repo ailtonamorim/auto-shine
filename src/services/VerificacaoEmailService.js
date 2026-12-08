@@ -4,7 +4,8 @@ const { normalizarEmail, emailValido, normalizarLoginDono } = require("../utils/
 const { hashTokenRecuperacao } = require("../utils/senha");
 
 const TIPOS_CONTA = ["usuario", "dono"];
-const LINK_INVALIDO = { code: "EMAIL_TOKEN_INVALIDO", error: "Link inválido, expirado ou já utilizado. Solicite um novo link de confirmação." };
+const CODIGO_INVALIDO = { code: "EMAIL_CODIGO_INVALIDO", error: "Código inválido ou expirado. Confira os 6 dígitos ou solicite um novo código." };
+const CODIGO_BLOQUEADO = { code: "EMAIL_CODIGO_BLOQUEADO", error: "Muitas tentativas erradas. Solicite um novo código de confirmação." };
 
 /** Confirmação de e-mail de clientes e parceiros. */
 class VerificacaoEmailService {
@@ -31,17 +32,36 @@ class VerificacaoEmailService {
     if (conta) await this.verificacao.solicitarVerificacao(conta, tipo);
   }
 
-  /** Consome o link uma única vez; também invalida sessões e links de senha anteriores. */
-  async confirmar({ token, tipo } = {}) {
-    if (!TIPOS_CONTA.includes(tipo) || typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) throw new HttpError(400, LINK_INVALIDO);
+  /**
+   * Confirma o e-mail com o código de 6 dígitos enviado por e-mail (o link do e-mail só abre esta tela).
+   * O código vale uma vez, por 30 minutos, e é invalidado na 5ª tentativa errada.
+   * Confirmar também invalida sessões e links de senha anteriores.
+   */
+  async confirmar({ email, tipo, codigo } = {}) {
+    const codigoLimpo = String(codigo || "").replace(/\D/g, "");
+    if (!TIPOS_CONTA.includes(tipo) || typeof email !== "string" || !emailValido(email) || codigoLimpo.length !== 6) {
+      throw new HttpError(400, CODIGO_INVALIDO);
+    }
+    const emailNorm = normalizarEmail(email);
+    const limite = this.verificacao.LIMITE_TENTATIVAS || 5;
+    const pendente = { email: emailNorm, emailVerificadoEm: null, emailVerificacaoExpiraEm: { gt: new Date() }, emailVerificacaoTentativas: { lte: limite - 1 } };
     const result = await this.contas[tipo].atualizarVarios({
-      emailVerificacaoToken: hashTokenRecuperacao(token), emailVerificadoEm: null,
-      emailVerificacaoExpiraEm: { gt: new Date() },
+      ...pendente, emailVerificacaoToken: this.verificacao.hashCodigoVerificacao(tipo, emailNorm, codigoLimpo),
     }, {
       emailVerificadoEm: new Date(), ...this.verificacao.camposLimparVerificacao,
       resetToken: null, resetTokenExpiry: null, authVersion: { increment: 1 },
     });
-    if (result.count !== 1) throw new HttpError(400, LINK_INVALIDO);
+    if (result.count === 1) return;
+    // Código errado: conta a tentativa; na última, o código deixa de valer.
+    const errou = await this.contas[tipo].atualizarVarios(pendente, { emailVerificacaoTentativas: { increment: 1 } });
+    if (errou.count === 1) {
+      const bloqueou = await this.contas[tipo].atualizarVarios(
+        { email: emailNorm, emailVerificadoEm: null, emailVerificacaoTentativas: { gt: limite - 1 } },
+        this.verificacao.camposLimparVerificacao,
+      );
+      if (bloqueou.count === 1) throw new HttpError(400, CODIGO_BLOQUEADO);
+    }
+    throw new HttpError(400, CODIGO_INVALIDO);
   }
 
   /** Parceiro antigo sem e-mail vincula um endereço; nunca substitui um e-mail existente. */

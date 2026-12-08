@@ -135,7 +135,7 @@ class AgendamentoService {
       const novo = await this.agendamentos.criarComDetalhes({
         // valorServico alimenta os relatórios do painel admin; precoCentavos segue como valor histórico oficial.
         ...dados, ...snapshot, valorServico: servico.preco, lojaId, servicoId, usuarioId: usuario.id,
-        nomeCliente: usuario.nome || null, emailCliente: usuario.email || null, codigoRetirada,
+        nomeCliente: usuario.nome || null, emailCliente: usuario.email || null, lojaNome: loja.nome || null, codigoRetirada,
       }, tx);
       await this.enfileirarNotificacoes(tx, { agendamentoId: novo.id, evento: "criacao", autorTipo: "cliente", autorNome: usuario.nome || "Cliente" });
       return novo;

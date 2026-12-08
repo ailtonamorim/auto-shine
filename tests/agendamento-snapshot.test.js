@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const express = require('express');
-const { precoEmCentavos, duracaoEmMinutos, snapshotServico } = require('../src/utils/agendamento-snapshot');
+const { precoEmCentavos, duracaoEmMinutos, duracaoCadastroValida, snapshotServico } = require('../src/utils/agendamento-snapshot');
 
 for (const [input, expected] of [[0, 0], [49.9, 4990], [0.29, 29], ['1,05', 105], ['21474836.47', 2147483647]]) {
   test(`preço ${input} é convertido para ${expected} centavos`, () => assert.equal(precoEmCentavos(input), expected));
@@ -17,9 +17,15 @@ test('rejeita preços ausentes, ambíguos, negativos, não finitos ou com fraç�
     assert.throws(() => precoEmCentavos(value), { status: 400 });
   }
 });
-for (const [input, expected] of [['45 min',45], ['1h',60], ['1h30',90], ['1 h 05 min',65], ['2 horas',120], ['1 dia',1440], ['2 dias',2880], ['90 minutos',90]]) {
+for (const [input, expected] of [['45 min',45], ['1h',60], ['1h30',90], ['1 h 05 min',65], ['2 horas',120], ['1 dia',1440], ['2 dias',2880], ['90 minutos',90], ['00:45',45], ['01:30',90], ['24:00',1440]]) {
   test(`duração ${input} é convertida para ${expected} minutos`, () => assert.equal(duracaoEmMinutos(input),expected));
 }
+test('cadastro de serviço só aceita duração no formato 00:00', () => {
+  for (const value of ['00:45','01:30','12:00']) assert.equal(duracaoCadastroValida(value),value);
+  for (const value of ['','1h30','45 min','1:30','01:60','00:00','aa:bb','01:3',null]) {
+    assert.throws(() => duracaoCadastroValida(value), { status: 400 });
+  }
+});
 test('duração inválida não é adivinhada', () => {
   for (const value of ['', null, 60, '60', '0 min', '-30 min', '1h90', '30-60 min', 'a combinar', '1 dia útil', '99999999999 h']) {
     assert.throws(() => duracaoEmMinutos(value), { status: 400 });
@@ -113,7 +119,7 @@ test('POST usa preço, nome e duração do banco e ignora campos de snapshot env
 });
 test('alterar catálogo preserva reserva anterior; nova reserva recebe novas condições',async()=>{
   await create();
-  const edit=await request('/lojas/1/servicos/1','PUT',{ nome:'Lavagem premium',preco:80,duracao:'2h' });
+  const edit=await request('/lojas/1/servicos/1','PUT',{ nome:'Lavagem premium',preco:80,duracao:'02:00' });
   assert.equal(edit.status,200);
   for (const url of ['/agendamentos/me','/agendamentos/dono']) {
     const result=await request(url); assertSnapshot(result.agendamentos[0]);
@@ -166,9 +172,9 @@ test('falha ao gravar reserva não retorna sucesso',async()=>{
 });
 test('cadastro e edição de serviço rejeitam preço e duração inválidos',async()=>{
   for (const method of ['POST','PUT']) {
-    for (const patch of [{preco:-1},{preco:null},{preco:'abc'},{preco:1.005},{duracao:'a combinar'}]) {
+    for (const patch of [{preco:-1},{preco:null},{preco:'abc'},{preco:1.005},{duracao:'a combinar'},{duracao:'2h'}]) {
       const url=method==='POST'?'/lojas/1/servicos':'/lojas/1/servicos/1';
-      const result=await request(url,method,{nome:'Serviço',descricao:'Descrição',preco:50,duracao:'30 min',...patch});
+      const result=await request(url,method,{nome:'Serviço',descricao:'Descrição',preco:50,duracao:'00:30',...patch});
       assert.equal(result.status,400); assert.equal(service.preco,49.9);
     }
   }

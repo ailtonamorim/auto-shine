@@ -11,7 +11,7 @@
 | Cookies | Um cookie HttpOnly por papel (`autoshine_cliente`, `autoshine_parceiro`, `autoshine_admin`), `SameSite=Lax`, `Secure` em produção. Entrar como parceiro não derruba o login de cliente em outra aba | `src/middlewares/auth.js` |
 | Páginas | O cookie só libera a abertura das páginas protegidas. Os dados vêm das APIs, que exigem `Authorization: Bearer` | `autorizarPagina` |
 | Admin | Credenciais só no ambiente (`ADMIN_LOGIN`, `ADMIN_SENHA`); não existe conta de admin no banco | `AdminAuthService` |
-| Links de e-mail | Tokens de confirmação (24 h) e de recuperação (1 h) são guardados como hash SHA-256; o banco nunca tem o token em claro | `src/utils/verificacao-email.js`, `RecuperacaoSenhaService` |
+| Códigos e links de e-mail | Código de confirmação de e-mail (6 dígitos, 30 min, 5 tentativas) e token de recuperação de senha (1 h) são guardados como hash SHA-256; o banco nunca tem o valor em claro | `src/utils/verificacao-email.js`, `RecuperacaoSenhaService` |
 
 ## Autorização
 

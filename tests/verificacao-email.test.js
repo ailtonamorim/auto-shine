@@ -20,7 +20,7 @@ function matches(row, where = {}) {
     return row[key] === val;
   });
 }
-const defaults = () => ({ senha: null, email: null, googleId: null, cpf: null, cnpj: null, authVersion: 0, emailVerificadoEm: null, emailVerificacaoToken: null, emailVerificacaoExpiraEm: null, emailVerificacaoEnviadaEm: null, resetToken: null, resetTokenExpiry: null });
+const defaults = () => ({ senha: null, email: null, googleId: null, cpf: null, cnpj: null, authVersion: 0, emailVerificadoEm: null, emailVerificacaoToken: null, emailVerificacaoExpiraEm: null, emailVerificacaoEnviadaEm: null, emailVerificacaoTentativas: 0, resetToken: null, resetTokenExpiry: null });
 const db = {};
 for (const tipo of ['usuario', 'dono']) {
   function unique(data, except) {
@@ -50,7 +50,7 @@ db.$transaction = async fn => { const snapshot=structuredClone(rows); try { retu
 function mock(name, exports) { const id=require.resolve(name); require.cache[id]={id,filename:id,loaded:true,exports}; }
 mock('../src/config/database',db);
 mock('../src/utils/geocode',{consultarCnpjBrasilApi:async()=>({valido:true})});
-const email = {emailTransporter:{}, enviarEmailVerificacao:async data=>{if(failMail) throw Error('smtp');sent.push({...data,purpose:'verify'});}, enviarEmailReset:async data=>{if(failMail) throw Error('smtp');sent.push({...data,purpose:'reset'});}};
+const email = {emailTransporter:{}, enviarEmailVerificacao:async data=>{if(failMail) throw Error('smtp');sent.push({...data,token:data.codigo,purpose:'verify'});}, enviarEmailReset:async data=>{if(failMail) throw Error('smtp');sent.push({...data,purpose:'reset'});}};
 mock('../src/config/email',email);
 const security=require('../src/middlewares/security');
 mock('../src/middlewares/security',{...security,limitarVerificacao:(_q,_s,n)=>n(),limitarAuth:(_q,_s,n)=>n(),limitarReset:(_q,_s,n)=>n()});
@@ -82,12 +82,13 @@ const signup = {
 };
 async function register(tipo){return req(signup[tipo].path,signup[tipo].body);}
 const login=(tipo)=>req(tipo==='usuario'?'/api/auth/login':'/api/dono/login',tipo==='usuario'?{email:'pessoa@example.test',senha:password}:{login:'parceiro',senha:password});
-const confirm=(tipo,token)=>req('/verify/confirmar',{tipo,token});
+const confirm=(tipo,codigo,email='pessoa@example.test')=>req('/verify/confirmar',{tipo,email,codigo});
+const { hashCodigoVerificacao }=require('../src/utils/verificacao-email');
 for(const tipo of ['usuario','dono']) {
  test(`${tipo}: cadastro exige confirmação e só então permite login`,async()=>{
   const created=await register(tipo);assert.equal(created.status,201);assert.equal(created.body.token,undefined);assert.equal(created.body.verificacaoPendente,true);
   const conta=rows[tipo][0];assert.equal(conta.email,'pessoa@example.test');assert.equal(conta.emailVerificadoEm,null);
-  assert.equal(sent[0].para,conta.email);assert.equal(sent[0].tipo,tipo);assert.equal(conta.emailVerificacaoToken,digest(sent[0].token));assert.notEqual(conta.emailVerificacaoToken,sent[0].token);
+  assert.equal(sent[0].para,conta.email);assert.equal(sent[0].tipo,tipo);assert.match(sent[0].codigo,/^\d{6}$/);assert.equal(conta.emailVerificacaoToken,hashCodigoVerificacao(tipo,conta.email,sent[0].codigo));assert.notEqual(conta.emailVerificacaoToken,sent[0].codigo);
   assert.equal((await login(tipo)).body.code,'EMAIL_NAO_VERIFICADO');
   assert.equal((await confirm(tipo,sent[0].token)).status,200);assert.ok(conta.emailVerificadoEm);assert.equal(conta.emailVerificacaoToken,null);
   assert.equal((await login(tipo)).status,200);assert.equal((await confirm(tipo,sent[0].token)).status,400);
@@ -109,7 +110,7 @@ for(const tipo of ['usuario','dono']) {
   assert.equal((await req('/reset/confirmar',{tipo,token:recovery.token,novaSenha:'NovaSenha123'})).status,200);
   assert.ok(await bcrypt.compare('NovaSenha123',rows[tipo][0].senha));
  });
- test(`${tipo}: link vencido não ativa a conta`,async()=>{
+ test(`${tipo}: código vencido não ativa a conta`,async()=>{
   await register(tipo);rows[tipo][0].emailVerificacaoExpiraEm=new Date(0);
   assert.equal((await confirm(tipo,sent[0].token)).status,400);assert.equal(rows[tipo][0].emailVerificadoEm,null);
  });
@@ -145,7 +146,15 @@ test('JWT antigo ou forjado de conta pendente não libera API, upload ou acesso 
  assert.equal((await req('/private',undefined,{headers})).status,401);assert.equal((await req('/upload',undefined,{headers})).status,401);assert.equal((await req('/optional',undefined,{headers})).body.ok,false);
 });
 test('erro de banco não confirma nem consome token',async()=>{await register('usuario');failWrite=true;assert.equal((await confirm('usuario',sent[0].token)).status,503);assert.equal(rows.usuario[0].emailVerificadoEm,null);failWrite=false;assert.equal((await confirm('usuario',sent[0].token)).status,200);});
-test('token não aceita papel diferente nem formato inválido',async()=>{await register('usuario');assert.equal((await confirm('dono',sent[0].token)).status,400);for(const token of ['',null,{},'x'.repeat(64)]) assert.equal((await confirm('usuario',token)).status,400);assert.equal((await confirm('admin',sent[0].token)).status,400);});
+test('código não aceita papel diferente, outro e-mail nem formato inválido',async()=>{await register('usuario');assert.equal((await confirm('dono',sent[0].codigo)).status,400);assert.equal((await confirm('usuario',sent[0].codigo,'outra@example.test')).status,400);for(const codigo of ['',null,{},'12345','x'.repeat(64)]) assert.equal((await confirm('usuario',codigo)).status,400);assert.equal((await confirm('admin',sent[0].codigo)).status,400);assert.equal(rows.usuario[0].emailVerificadoEm,null);});
+test('código errado conta tentativas e é invalidado na 5ª',async()=>{
+ await register('usuario');const certo=sent[0].codigo, errado=certo==='000000'?'111111':'000000';
+ for(let i=1;i<=4;i++){const r=await confirm('usuario',errado);assert.equal(r.status,400);assert.equal(r.body.code,'EMAIL_CODIGO_INVALIDO');assert.equal(rows.usuario[0].emailVerificacaoTentativas,i);}
+ const quinta=await confirm('usuario',errado);assert.equal(quinta.body.code,'EMAIL_CODIGO_BLOQUEADO');
+ assert.equal((await confirm('usuario',certo)).status,400);assert.equal(rows.usuario[0].emailVerificadoEm,null);
+ rows.usuario[0].emailVerificacaoEnviadaEm=null;await req('/verify/solicitar',{tipo:'usuario',email:'pessoa@example.test'});
+ assert.equal(rows.usuario[0].emailVerificacaoTentativas,0);assert.equal((await confirm('usuario',sent.at(-1).codigo)).status,200);
+});
 test('reenvio não revela conta inexistente ou já confirmada',async()=>{await register('usuario');const data={tipo:'usuario',email:'pessoa@example.test'};const pending=await req('/verify/solicitar',data);await confirm('usuario',sent[0].token);assert.deepEqual(await req('/verify/solicitar',data),pending);assert.deepEqual(await req('/verify/solicitar',{...data,email:'missing@example.test'}),pending);});
 test('falha de envio não apaga link posterior',async()=>{await register('usuario');rows.usuario[0].emailVerificacaoEnviadaEm=null;failMail=true;beforeWrite=(_t,where)=>{if(where.emailVerificacaoToken){rows.usuario[0].emailVerificacaoToken='newer';beforeWrite=null;}};assert.equal((await req('/verify/solicitar',{tipo:'usuario',email:'pessoa@example.test'})).status,503);assert.equal(rows.usuario[0].emailVerificacaoToken,'newer');});
 test('GET não confirma: scanners não consomem o link',async()=>{await register('usuario');const result=await fetch(base+'/verify/confirmar?token='+sent[0].token);assert.equal(result.status,404);assert.equal(rows.usuario[0].emailVerificadoEm,null);});
@@ -157,7 +166,7 @@ test('parceiro legado precisa da senha para vincular e-mail e só entra após co
  assert.equal((await req('/verify/vincular',{...body,senha:'errada'})).status,401);assert.equal(rows.dono[0].email,null);
  assert.equal((await req('/verify/vincular',body)).status,200);assert.equal(rows.dono[0].emailVerificadoEm,null);
  assert.equal((await req('/verify/vincular',{...body,email:'outro@example.test'})).status,409);
- assert.equal((await confirm('dono',sent[0].token)).status,200);
+ assert.equal((await confirm('dono',sent[0].codigo,'antigo@example.test')).status,200);
  assert.equal((await req('/api/dono/login',{login:'antigo',senha:password})).status,200);
 });
 test('troca de e-mail por admin revoga sessões, links e confirmação anterior',async()=>{
@@ -181,14 +190,15 @@ for(const tipo of ['usuario','dono']) {
   assert.equal(rows[tipo].length,1);assert.equal(c.senha,null);assert.equal(c.googleId,'google1');assert.equal(c.emailVerificacaoToken,null);assert.equal(c.authVersion,1);
  });
 }
-test('Google parceiro: "Entrar" sem conta não cria; cadastro exige CNPJ válido',async()=>{
+test('Google parceiro: "Entrar" sem conta não cria; CNPJ é opcional, mas se vier precisa ser válido',async()=>{
  const g={id:'google2',email:'empresa@example.test',emailVerified:true};
  await assert.rejects(obterContaGoogle(g,'dono',{criar:false}),e=>e.codigoGoogle==='SEM_CONTA');
- await assert.rejects(obterContaGoogle(g,'dono',{criar:true}),e=>e.codigoGoogle==='CNPJ_INVALIDO');
  await assert.rejects(obterContaGoogle(g,'dono',{criar:true,cnpj:'11444777000160'}),e=>e.codigoGoogle==='CNPJ_INVALIDO');
  assert.equal(rows.dono.length,0);
  const c=await obterContaGoogle(g,'dono',{criar:true,cnpj:'11.444.777/0001-61'});assert.equal(c.cnpj,'11444777000161');
  assert.equal((await obterContaGoogle(g,'dono',{criar:false})).id,c.id);
+ const semCnpj=await obterContaGoogle({id:'google3',email:'semcnpj@example.test',emailVerified:true},'dono',{criar:true});
+ assert.ok(!semCnpj.cnpj);
 });
 test('Google: um e-mail pertence a um só perfil (cliente ou empresa)',async()=>{
  await obterContaGoogle({id:'g-cli',email:'mesmo@example.test',emailVerified:true},'usuario');
@@ -207,53 +217,56 @@ test('limite real de solicitações devolve 429 após a cota',()=>{
 });
 
 const fs=require('node:fs'), path=require('node:path'), vm=require('node:vm');
-function screen({token='ab'.repeat(32),tipo='usuario',respond=async()=>({ok:true,json:async()=>({mensagem:'Confirmado'})})}={}) {
- const ids=['email-tipo','email-confirm-form','email-request-form','email-link-form','email-feedback','email-login-link','email-reset-link','email-legacy-panel','email-address','email-login','email-password','email-new-address'];
- const elements={};for(const id of ids){const hidden=new Set();elements[id]={value:'',disabled:false,button:{disabled:false},listeners:{},attributes:{},classList:{toggle(k,on){on?hidden.add(k):hidden.delete(k);},add:k=>hidden.add(k),remove:k=>hidden.delete(k),contains:k=>hidden.has(k)},setAttribute(k,v){this.attributes[k]=v;},addEventListener(k,v){this.listeners[k]=v;},querySelector(){return this.button;},reset(){this.wasReset=true;}};}
- const state={calls:[],redirects:[],url:null};const context={URLSearchParams,redirectWithNotice:(url,message,type)=>state.redirects.push({url,message,type}),document:{body:{dataset:{page:'verificar-email'}},getElementById:id=>elements[id]},window:{location:{search:`?tipo=${tipo}`,hash:token?`#token=${token}`:''},history:{replaceState:(_a,_b,url)=>{state.url=url;}}},sessionStorage:{getItem:()=>'',removeItem(){}},fetch:async(url,options)=>{state.calls.push({url,body:JSON.parse(options.body)});return respond();}};
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../public/assets/js/verificar-email.js'),'utf8').replace('if (document.body.dataset.page === \"verificar-email\") initVerificarEmailPage();','inicializacao = initVerificarEmailPage();'),context);
- return {elements,state,ready:context.inicializacao,submit:id=>elements[id].listeners.submit({preventDefault(){}})};
+function screen({tipo='usuario',hash='',salvo='',respond=async()=>({ok:true,json:async()=>({mensagem:'Confirmado'})})}={}) {
+ const ids=['email-tipo','email-confirm-form','email-request-form','email-link-form','email-feedback','email-login-link','email-reset-link','email-legacy-panel','email-address','email-code','email-login','email-password','email-new-address'];
+ const elements={};for(const id of ids){const hidden=new Set();elements[id]={value:'',disabled:false,button:{disabled:false,focus(){}},listeners:{},attributes:{},classList:{toggle(k,on){on?hidden.add(k):hidden.delete(k);},add:k=>hidden.add(k),remove:k=>hidden.delete(k),contains:k=>hidden.has(k)},setAttribute(k,v){this.attributes[k]=v;},addEventListener(k,v){this.listeners[k]=v;},querySelector(){return this.button;},reset(){this.wasReset=true;},focus(){}};}
+ const store={};if(salvo)store[`autoshine:verificar:${tipo}`]=salvo;
+ const state={calls:[],redirects:[],url:null};const context={URLSearchParams,redirectWithNotice:(url,message,type)=>state.redirects.push({url,message,type}),document:{body:{dataset:{page:'verificar-email'}},getElementById:id=>elements[id]},window:{location:{search:`?tipo=${tipo}`,hash},history:{replaceState:(_a,_b,url)=>{state.url=url;}}},sessionStorage:{getItem:k=>store[k]??null,setItem:(k,v)=>{store[k]=v;},removeItem:k=>{delete store[k];}},fetch:async(url,options)=>{state.calls.push({url,body:JSON.parse(options.body)});return respond();}};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../public/assets/js/verificar-email.js'),'utf8').replace('if (document.body.dataset.page === "verificar-email") initVerificarEmailPage();','initVerificarEmailPage();'),context);
+ return {elements,state,store,submit:id=>elements[id].listeners.submit({preventDefault(){}})};
 }
-test('tela: abrir link retira token da URL e confirma automaticamente',async()=>{
- const s=screen();assert.equal(s.state.calls.length,1);assert.equal(s.state.url,'verificar-email.html?tipo=usuario');
- assert.equal(s.elements['email-tipo'].disabled,true);assert.equal(s.state.redirects.length,0);
- await s.ready;assert.equal(s.state.calls[0].body.token,'ab'.repeat(32));
- assert.equal(s.state.calls[0].url,'/api/verificacao-email/confirmar');
+test('tela: link do e-mail (mesmo com token antigo) não confirma sozinho e limpa a URL',async()=>{
+ const s=screen({hash:'#token='+'ab'.repeat(32)});assert.equal(s.state.calls.length,0);assert.equal(s.state.redirects.length,0);
+ assert.equal(s.state.url,'verificar-email.html?tipo=usuario');assert.equal(s.elements['email-confirm-form'].classList.contains('hidden'),false);
 });
-for(const tipo of ['usuario','dono']) test(`tela ${tipo}: só redireciona ao login após confirmação do servidor`,async()=>{
- let finish;const pending=new Promise(r=>{finish=r;});const s=screen({tipo,respond:()=>pending});
+test('tela: ao atualizar a página, o e-mail do cadastro volta preenchido',async()=>{
+ const s=screen({tipo:'dono',salvo:'empresa@example.test'});assert.equal(s.elements['email-address'].value,'empresa@example.test');
+ assert.equal(s.elements['email-reset-link'].href,'reset-senha.html?tipo=dono');
+});
+for(const tipo of ['usuario','dono']) test(`tela ${tipo}: confirma com e-mail e código e só então vai ao login`,async()=>{
+ let finish;const pending=new Promise(r=>{finish=r;});const s=screen({tipo,salvo:'p@example.test',respond:()=>pending});
+ s.elements['email-code'].value='123456';const enviado=s.submit('email-confirm-form');
  assert.equal(s.state.redirects.length,0);assert.equal(s.elements['email-feedback'].textContent,'Processando…');
- finish({ok:true,json:async()=>({mensagem:'Confirmado'})});await s.ready;
- assert.equal(s.elements['email-confirm-form'].classList.contains('hidden'),true);
- assert.equal(s.state.redirects.length,1);
- assert.equal(s.state.redirects[0].url,`cadastro.html?perfil=${tipo==='dono'?'empresa':'cliente'}&mode=login`);
- assert.equal(s.state.redirects[0].type,'success');
+ assert.deepEqual(s.state.calls[0].body,{email:'p@example.test',tipo,codigo:'123456'});assert.equal(s.state.calls[0].url,'/api/verificacao-email/confirmar');
+ finish({ok:true,json:async()=>({mensagem:'Confirmado'})});await enviado;
+ assert.equal(s.state.redirects.length,1);assert.equal(s.state.redirects[0].url,`cadastro.html?perfil=${tipo==='dono'?'empresa':'cliente'}&mode=login`);
+ assert.equal(s.state.redirects[0].type,'success');assert.equal(s.store[`autoshine:verificar:${tipo}`],undefined);
 });
-test('tela: sem token não confirma nem envia e-mail automaticamente',async()=>{
- const s=screen({token:null});await s.ready;assert.equal(s.state.calls.length,0);assert.equal(s.state.redirects.length,0);
- assert.equal(s.elements['email-request-form'].classList.contains('hidden'),false);
+test('tela: código incompleto não chama o servidor',async()=>{
+ const s=screen({salvo:'p@example.test'});s.elements['email-code'].value='123';await s.submit('email-confirm-form');
+ assert.equal(s.state.calls.length,0);assert.equal(s.elements['email-feedback'].attributes.role,'alert');
 });
-test('tela: falha temporária permite repetir a confirmação',async()=>{
- let attempt=0;const s=screen({respond:async()=>++attempt===1?{ok:false,json:async()=>({error:'Falha temporária'})}:{ok:true,json:async()=>({mensagem:'Confirmado'})}});
- await s.ready;assert.equal(s.state.redirects.length,0);assert.equal(s.elements['email-confirm-form'].classList.contains('hidden'),false);
- assert.equal(s.elements['email-confirm-form'].button.disabled,false);assert.equal(s.elements['email-feedback'].attributes.role,'alert');
+test('tela: código errado mostra o erro, não redireciona e permite tentar de novo',async()=>{
+ let attempt=0;const s=screen({salvo:'p@example.test',respond:async()=>++attempt===1?{ok:false,json:async()=>({code:'EMAIL_CODIGO_INVALIDO',error:'Código inválido'})}:{ok:true,json:async()=>({mensagem:'Confirmado'})}});
+ s.elements['email-code'].value='000000';await s.submit('email-confirm-form');assert.equal(s.state.redirects.length,0);
+ assert.equal(s.elements['email-feedback'].textContent,'Código inválido');assert.equal(s.elements['email-confirm-form'].button.disabled,false);
  await s.submit('email-confirm-form');assert.equal(s.state.calls.length,2);assert.equal(s.state.redirects.length,1);
 });
-test('tela: link vencido oferece reenvio no mesmo tipo de conta',async()=>{
- const s=screen({tipo:'dono',respond:async()=>({ok:false,json:async()=>({code:'EMAIL_TOKEN_INVALIDO',error:'Expirado'})})});await s.ready;
- assert.equal(s.state.redirects.length,0);assert.equal(s.elements['email-request-form'].classList.contains('hidden'),false);
- assert.equal(s.elements['email-confirm-form'].classList.contains('hidden'),true);assert.equal(s.elements['email-reset-link'].href,'reset-senha.html?tipo=dono');
+test('tela: reenviar código usa o e-mail informado',async()=>{
+ const s=screen({tipo:'dono',salvo:'empresa@example.test'});await s.submit('email-request-form');
+ assert.deepEqual(s.state.calls[0].body,{email:'empresa@example.test',tipo:'dono'});assert.equal(s.state.calls[0].url,'/api/verificacao-email/solicitar');
 });
-test('tela: clique durante confirmação automática não duplica a solicitação',async()=>{
- let finish;const pending=new Promise(r=>{finish=r;});const s=screen({respond:()=>pending});await s.submit('email-confirm-form');
- assert.equal(s.state.calls.length,1);finish({ok:true,json:async()=>({mensagem:'Confirmado'})});await s.ready;assert.equal(s.state.redirects.length,1);
+test('tela: clique duplo não duplica a confirmação',async()=>{
+ let finish;const pending=new Promise(r=>{finish=r;});const s=screen({salvo:'p@example.test',respond:()=>pending});s.elements['email-code'].value='123456';
+ const a=s.submit('email-confirm-form');await s.submit('email-confirm-form');assert.equal(s.state.calls.length,1);
+ finish({ok:true,json:async()=>({mensagem:'Confirmado'})});await a;assert.equal(s.state.redirects.length,1);
 });
 test('tela: vínculo legado envia credenciais só no corpo e limpa formulário no sucesso',async()=>{
- const s=screen({token:null,tipo:'dono'});s.elements['email-login'].value='antigo';s.elements['email-password'].value='Segredo123';s.elements['email-new-address'].value='antigo@example.test';
+ const s=screen({tipo:'dono'});s.elements['email-login'].value='antigo';s.elements['email-password'].value='Segredo123';s.elements['email-new-address'].value='antigo@example.test';
  await s.submit('email-link-form');assert.equal(s.state.calls[0].url,'/api/verificacao-email/vincular');assert.equal(s.state.calls[0].body.senha,'Segredo123');assert.equal(s.elements['email-link-form'].wasReset,true);assert.equal(s.elements['email-address'].value,'antigo@example.test');
 });
 test('tela: falha de conexão não redireciona e libera botão',async()=>{
- const s=screen({respond:async()=>{throw Error('offline');}});await s.ready;assert.equal(s.state.redirects.length,0);
+ const s=screen({salvo:'p@example.test',respond:async()=>{throw Error('offline');}});s.elements['email-code'].value='123456';await s.submit('email-confirm-form');assert.equal(s.state.redirects.length,0);
  assert.match(s.elements['email-feedback'].textContent,/conectar/);assert.equal(s.elements['email-confirm-form'].button.disabled,false);
 });
 
@@ -265,8 +278,8 @@ test('mensagens: links usam APP_URL, propósitos separados e nome escapado',asyn
  const emailPath=require.resolve('../src/config/email');delete require.cache[emailPath];
  try {
   const service=require('../src/config/email');
-  await service.enviarEmailVerificacao({para:'person@example.test',nome:'<img src=x>',tipo:'dono',token:'ab'.repeat(32)});
-  assert.equal(mail.to,'person@example.test');assert.match(mail.text,/https:\/\/autoshine.example.test\/verificar-email.html\?tipo=dono#token=/);assert.match(mail.html,/&lt;img src=x&gt;/);assert.doesNotMatch(mail.html,/<img src=x>/);
+  await service.enviarEmailVerificacao({para:'person@example.test',nome:'<img src=x>',tipo:'dono',codigo:'123456'});
+  assert.equal(mail.to,'person@example.test');assert.match(mail.text,/123456/);assert.match(mail.subject,/123456/);assert.match(mail.text,/https:\/\/autoshine.example.test\/verificar-email.html\?tipo=dono/);assert.doesNotMatch(mail.text,/token=/);assert.match(mail.html,/&lt;img src=x&gt;/);assert.doesNotMatch(mail.html,/<img src=x>/);
   await service.enviarEmailReset({para:'person@example.test',nome:'Pessoa',tipo:'usuario',token:'cd'.repeat(32)});
   assert.match(mail.text,/reset-senha.html\?tipo=usuario&token=/);assert.match(mail.html,/1 hora/);
  } finally {

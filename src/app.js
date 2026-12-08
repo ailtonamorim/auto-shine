@@ -39,6 +39,8 @@ function criarApp({ auditoria } = {}) {
   app.use(passport.initialize());
   app.use(passport.session());
   app.use(express.json({ limit: "8mb" }));
+  // Palavras obscenas ou ofensivas não entram em nenhum texto digitado por cliente ou parceiro.
+  app.use(require("./middlewares/texto-improprio").bloquearTextoImproprio);
   // Trilha de auditoria: registra as ações de clientes, parceiros e admin depois de cada resposta.
   app.use(criarAuditoria({ auditoria: auditoria || new (require("./repositories/AuditoriaRepository"))(require("./config/database")) }));
 

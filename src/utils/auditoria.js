@@ -166,7 +166,7 @@ function atorDosCookiesDaResposta(res) {
   const cabecalho = res.getHeader?.("set-cookie");
   const cookies = Array.isArray(cabecalho) ? cabecalho : cabecalho ? [String(cabecalho)] : [];
   for (const c of cookies) {
-    const achou = c.match(/^autoshine_(?:cliente|parceiro|admin)=([^;]+)/);
+    const achou = c.match(/^autoshine_(?:cliente|parceiro|admin)(?:_\d+)?=([^;]+)/);
     if (!achou) continue;
     try {
       const ator = atorDoToken(jwt.decode(decodeURIComponent(achou[1])));

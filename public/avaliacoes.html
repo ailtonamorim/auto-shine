@@ -22,7 +22,7 @@
     </button>
     <nav class="main-nav" id="main-nav">
       <a href="index.html">Início</a>
-      <a href="servicos.html">Serviços</a>
+      <a href="servicos.html">Lojas</a>
       <a href="favoritos.html" id="link-favoritos" class="hidden">Favoritos</a>
       <a href="mapa.html">Mapa</a>
       <a href="meus-agendamentos.html" id="link-agendamentos" class="hidden">Agendamentos</a>
@@ -63,8 +63,14 @@
 
         <div class="field-grid">
           <div class="field">
-            <label for="review-photo-file">Foto da experiência (opcional)</label>
-            <input id="review-photo-file" name="photoFile" type="file" accept="image/png,image/jpeg,image/webp" />
+            <span class="field-label">Foto da experiência (opcional)</span>
+            <label class="upload-plus" for="review-photo-file">
+              <span class="upload-plus-icon" aria-hidden="true">+</span>
+              <span class="upload-plus-text">Adicionar foto</span>
+              <small>JPG, PNG ou WebP — até 2 MB</small>
+              <img class="upload-plus-preview hidden" alt="Prévia da foto escolhida" />
+              <input id="review-photo-file" name="photoFile" type="file" accept="image/png,image/jpeg,image/webp" class="upload-plus-input" />
+            </label>
           </div>
           <div class="field">
             <label for="review-photo">URL da foto (opcional)</label>
@@ -72,7 +78,10 @@
           </div>
         </div>
 
-        <button class="btn btn-secondary" type="submit">Publicar avaliação</button>
+        <div class="review-form-actions">
+          <button class="btn btn-ghost" id="cancel-review-form" type="button">Cancelar</button>
+          <button class="btn btn-primary" type="submit">Publicar avaliação</button>
+        </div>
       </form>
     </section>
 
@@ -80,6 +89,7 @@
     </section>
   </main>
 
+  <script src="assets/js/texto-improprio.js"></script>
   <script src="assets/js/app.js"></script>
 </body>
 </html>

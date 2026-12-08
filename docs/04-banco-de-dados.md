@@ -41,12 +41,12 @@ erDiagram
 | `fotoPerfilUrl` | Foto moderada |
 | `bloqueado`, `suspensoAte` | Moderação do admin |
 | `authVersion` | Incrementado em bloqueio, suspensão ou troca de senha para invalidar tokens |
-| `emailVerificado*` | Confirmação de e-mail (token guardado como hash, expira em 24 h) |
+| `emailVerificado*` | Confirmação de e-mail por código de 6 dígitos (guardado como hash ligado ao e-mail, vale 30 min; `emailVerificacaoTentativas` invalida o código na 5ª tentativa errada) |
 | `resetToken`, `resetTokenExpiry` | Recuperação de senha (hash do token, expira em 1 h) |
 
 **`EnderecoUsuario`** — endereços do cliente (`principal` marca o padrão). Apagados junto com o usuário.
 
-**`Dono`** — parceiro. Mesmos campos de segurança do `Usuario`, com `login` (único) e `cnpj`.
+**`Dono`** — parceiro. Mesmos campos de segurança do `Usuario`, com `login` (único) e `cnpj` (opcional: o CNPJ de cada negócio fica na loja).
 
 ### Lojas
 
@@ -55,6 +55,7 @@ erDiagram
 | Campo | Observação |
 | --- | --- |
 | `nome`, `descricao`, `endereco`, `latitude`, `longitude`, `categoria` | Dados públicos |
+| `cnpj` | CNPJ da loja (obrigatório e válido ao cadastrar). Um parceiro pode ter várias lojas, cada uma com o seu CNPJ; o mesmo CNPJ não pode estar em loja de outro parceiro |
 | `fotoUrl`, `capaUrl`, `fotosAdicionais` | Fotos (as adicionais em texto separado por vírgula) |
 | `precoMedio` | Digitado no cadastro; a lista usa o serviço mais barato |
 | `formasPagamento`, `politicaCancelamento` | Texto exibido no perfil |
@@ -67,7 +68,7 @@ erDiagram
 | `bloqueado`, `inativoAte` | Moderação |
 | `healthStatus`, `healthReasons` | Saúde operacional (`healthy`, `warning`, `critical`) e motivos |
 
-**`ServicoLoja`** — serviço com `preco`, `duracao` (texto, ex. `"1h30"`) e detalhes (`inclusos`, `etapas`, `produtos`, `orientacoes`, `garantia`). Apagado junto com a loja.
+**`ServicoLoja`** — serviço com `preco`, `duracao` (texto no formato `HH:MM`, ex. `"01:30"`; serviços antigos como `"1h30"` continuam sendo lidos) e detalhes (`inclusos`, `etapas`, `produtos`, `orientacoes`, `garantia`). Apagado junto com a loja.
 
 ### Agendamentos
 
@@ -81,7 +82,7 @@ erDiagram
 | `duracaoAgendaMinutos` | Duração usada para ocupar a agenda |
 | `valorServico` | Campo legado de preço |
 | `veiculo`, `notas`, `formaPagamento` | Informados pelo cliente |
-| `nomeCliente`, `emailCliente` | Cópia para exibição |
+| `nomeCliente`, `emailCliente`, `lojaNome` | Cópia do momento da reserva: o histórico não muda se o cliente ou a loja forem renomeados |
 | `codigoRetirada` | Código de 6 caracteres, único |
 | `revisao` | Incrementado a cada mudança (controle de concorrência) |
 
@@ -91,13 +92,28 @@ erDiagram
 
 - **`Avaliacao`** — `nota` (1–5), `comentario`, `fotoUrl`; `agendamentoId` único (uma avaliação por atendimento); `bloqueado` oculta do público.
 - **`Favorito`** — par único `usuarioId` + `lojaId`.
-- **`Denuncia`** — `tipo`, `motivo`, `detalhes`, `anonima`, `status` (`pendente`, `em_analise`, `aguardando_defesa`, `contestada`, `rejeitada`, `procedente`), defesa da loja (`respostaLoja`, `anexosResposta`, `dataResposta`) e `parecerAdmin`. Pode apontar para loja, avaliação e/ou agendamento.
+- **`Denuncia`** — `tipo`, `motivo`, `nomeCliente` e `lojaNome` (cópias do momento da denúncia), `detalhes`, `anonima`, `status` (`pendente`, `em_analise`, `aguardando_defesa`, `contestada`, `rejeitada`, `procedente`), defesa da loja (`respostaLoja`, `anexosResposta`, `dataResposta`) e `parecerAdmin`. Pode apontar para loja, avaliação e/ou agendamento.
 - **`Notificacao`** — avisos exibidos no painel do parceiro (`tipo`, `referenciaId` aponta o item que abre ao clicar).
 
 ### Infraestrutura
 
-- **`NotificacaoFila`** (`notificacao_fila`) — fila de e-mails de agendamento. `chave_idempotencia` única impede avisos duplicados; `status` (`PENDENTE`, `PROCESSANDO`, `ENVIADO`, `FALHA`), `tentativas`, `limite_tentativas` (3), `proxima_tentativa_em`, `ultima_falha`, `worker_id`, `processando_ate`. `tipo` segue o enum `NotificacaoTipo` (nova solicitação, alterações, confirmação, finalização, cancelamentos, expiração).
+- **`NotificacaoFila`** (`notificacao_fila`) — fila de e-mails de agendamento. `chave_idempotencia` única impede avisos duplicados; `status` (`PENDENTE`, `PROCESSANDO`, `ENVIADO`, `FALHA`), `tentativas`, `limite_tentativas` (3), `proxima_tentativa_em`, `ultima_falha`, `worker_id`, `processando_ate`. `tipo` segue o enum `NotificacaoTipo` (nova solicitação, alterações, confirmação, finalização, cancelamentos, expiração e `LOJA_APROVADA`, o e-mail ao parceiro quando o admin aprova a loja).
 - **`RegistroAuditoria`** — uma linha por ação: `perfil` (`cliente`, `parceiro`, `admin`, `anonimo`), `atorId`, `atorNome`, `acao`, `entidade`, `entidadeId`, `metodo`, `rota`, `status`, `sucesso`, `ip`, `userAgent`, `detalhes` (JSON sem dados sensíveis).
+
+## Integridade do histórico
+
+Estudo: o que acontece com o histórico quando cliente, parceiro ou loja mudam de nome.
+
+| Registro | Como guarda os nomes | Se o nome mudar |
+| --- | --- | --- |
+| Agendamento | `nomeCliente`, `emailCliente`, `servicoNome`, `lojaNome` (cópias) + ids | Mostra o nome do momento da reserva |
+| Alteração de agendamento | `autorNome` e estados `anterior`/`atual` em JSON | Não muda |
+| Avaliação | `nomeCliente` (cópia) + `usuarioId` | A tela pública mostra o nome atual da conta (mascarado); a cópia vale se a conta for excluída |
+| Denúncia | `nomeCliente`, `lojaNome` (cópias) + ids | Continua legível mesmo com a conta excluída |
+| Notificação do painel e e-mails da fila | Texto/`payload` montados no momento | Não muda |
+| Auditoria | `atorNome` (cópia) | Não muda |
+
+Todos os vínculos são por id, então renomear nunca quebra uma ligação. O risco de perda de histórico é a **exclusão**: por isso o parceiro não pode excluir loja que já tem agendamentos (resposta 409). A exclusão pelo admin (loja ou parceiro) ainda apaga os registros ligados à loja; para preservar o histórico, prefira bloquear ou inativar.
 
 ## Exclusões
 
