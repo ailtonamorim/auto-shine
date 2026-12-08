@@ -1948,7 +1948,7 @@ function bookingCardHtml(ag, role) {
     <p class="empty-copy">Pagamento no estabelecimento. A forma escolhida não confirma que o pagamento foi recebido.</p>
     ${active && regras.limiteCancelamento ? `<p class="empty-copy">Prazo normal para cancelar/reagendar: ${escapeHtml(regras.limiteCancelamento)} (Brasília).${regras.exigeExcecaoPrazo ? ' Exceções exigem justificativa.' : ''}</p>` : ''}
     ${active && role === 'cliente' && ag.status === 'confirmado' && ag.codigoRetirada ? `<div class="booking-pickup-code"><span>Código de retirada</span><strong>${escapeHtml(ag.codigoRetirada)}</strong><small>Mostre este código ao estabelecimento quando for buscar o veículo.</small></div>` : ''}
-    ${role === 'cliente' && ag.status === 'finalizado' ? (ag.avaliacao || ag.lojaJaAvaliada ? '<p class="empty-copy">Você já avaliou este estabelecimento. Obrigado!</p>' : `<div class="booking-item-actions"><a class="btn btn-primary" href="avaliacoes.html?lojaId=${encodeURIComponent(ag.lojaId || ag.loja?.id || '')}&shop=${encodeURIComponent(ag.loja?.nome || '')}&avaliar=1">Avaliar estabelecimento</a></div>`) : ''}
+    ${role === 'cliente' && ag.status === 'finalizado' ? (ag.avaliacao ? '<p class="empty-copy">Você já avaliou este atendimento. Obrigado!</p>' : `<div class="booking-item-actions"><a class="btn btn-primary" href="avaliacoes.html?lojaId=${encodeURIComponent(ag.lojaId || ag.loja?.id || '')}&shop=${encodeURIComponent(ag.loja?.nome || '')}&agendamentoId=${encodeURIComponent(ag.id)}&avaliar=1">Avaliar estabelecimento</a></div>`) : ''}
     ${role === 'parceiro' && regras.podeFinalizarComCodigo ? '<p class="empty-copy">Para finalizar, digite no campo "Código de retirada", acima da lista, o código que o cliente mostrar ao buscar o veículo.</p>' : ''}
     ${active && role === 'cliente' && !regras.podeCancelar ? '<p class="booking-update-notice">O prazo para cancelar terminou. Entre em contato com o estabelecimento.</p>' : ''}
     ${ag.notas ? `<p class="booking-notes"><strong>Observações:</strong> ${escapeHtml(ag.notas)}</p>` : ''}
@@ -6238,6 +6238,8 @@ async function initReviewsPage() {
           method: "POST",
           body: JSON.stringify({
             lojaId: Number(lojaId),
+            // Cada atendimento finalizado tem a sua avaliação: vem do botão em "Meus agendamentos".
+            agendamentoId: Number(params.get("agendamentoId")) || undefined,
             nota,
             comentario,
             fotoUrl: fotoPayload,

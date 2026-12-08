@@ -139,3 +139,26 @@ test("CNPJ da loja: consulta à Receita fora do ar não trava o cadastro", async
   const cnpj = await lojaComCnpj(async () => { throw new Error("timeout"); }).cnpjDaLoja(1, "11.222.333/0001-81");
   assert.equal(cnpj, "11222333000181");
 });
+
+test("cliente que voltou à loja avalia o novo atendimento (uma avaliação por agendamento)", async () => {
+  const pedidos = [];
+  const servico = new AvaliacaoService({
+    avaliacoes: { async criar(d) { return { id: 2, ...d }; } },
+    lojas: { async buscarDisponivel() { return { id: 3 }; } },
+    agendamentos: { async buscarPrimeiro(where) { pedidos.push(where); return where.avaliacao === null ? { id: 8 } : { id: 7 }; } },
+    imagemModerada: async (v) => v,
+  });
+  const criada = await servico.criar(5, { ...novaAvaliacao, agendamentoId: 8 });
+  assert.equal(criada.agendamentoId, 8);
+  assert.equal(pedidos[0].id, 8, "avalia exatamente o atendimento escolhido");
+});
+
+test("atendimento já avaliado não recebe segunda avaliação", async () => {
+  const servico = new AvaliacaoService({
+    avaliacoes: { async criar() { throw new Error("não deveria criar"); } },
+    lojas: { async buscarDisponivel() { return { id: 3 }; } },
+    agendamentos: { async buscarPrimeiro(where) { return where.avaliacao === null ? null : { id: 7 }; } },
+    imagemModerada: async (v) => v,
+  });
+  await assert.rejects(servico.criar(5, { ...novaAvaliacao, agendamentoId: 7 }), (err) => err.status === 409);
+});

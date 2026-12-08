@@ -114,6 +114,7 @@ export default function AgendamentosScreen({ navigation }: any) {
     try {
       await avaliarLoja(token!, {
         lojaId: avaliando.lojaId || avaliando.loja.id,
+        agendamentoId: avaliando.id,
         nota,
         comentario: comentario.trim(),
         nomeCliente: usuario?.nome,
@@ -148,7 +149,7 @@ export default function AgendamentosScreen({ navigation }: any) {
         refreshControl={<RefreshControl refreshing={recarregando} onRefresh={onRecarregar} tintColor={COLORS.primary} />}
         ListEmptyComponent={<Text style={styles.vazio}>Você ainda não tem agendamentos.</Text>}
         renderItem={({ item }) => {
-          const jaAvaliado = Boolean(item.avaliacao || item.lojaJaAvaliada);
+          const jaAvaliado = Boolean(item.avaliacao);
           const podeCancelar = ["pendente", "confirmado"].includes(item.status) && item.regras?.podeCancelar !== false;
           return (
             <View style={styles.card}>
@@ -178,7 +179,7 @@ export default function AgendamentosScreen({ navigation }: any) {
 
               {item.status === "finalizado" && (
                 jaAvaliado ? (
-                  <Text style={styles.aviso}>Você já avaliou este estabelecimento. Obrigado!</Text>
+                  <Text style={styles.aviso}>Você já avaliou este atendimento. Obrigado!</Text>
                 ) : (
                   <TouchableOpacity style={styles.botaoAvaliar} onPress={() => abrirAvaliacao(item)}>
                     <Text style={styles.botaoAvaliarTexto}>⭐ Avaliar serviço</Text>

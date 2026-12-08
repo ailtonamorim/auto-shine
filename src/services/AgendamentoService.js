@@ -171,21 +171,9 @@ class AgendamentoService {
     let agendamentos = await carregar();
     if (await this.sincronizarExpirados(agendamentos)) agendamentos = await carregar();
     const lista = agendamentos.map((ag) => comRegras(ag, tipo));
-    if (tipo !== "cliente") return lista;
-    // O cliente avalia cada loja uma vez: o botão "Avaliar" some nas lojas já avaliadas.
-    const avaliadas = await this.lojasAvaliadas(ator.usuario.id);
-    return lista.map((ag) => ({ ...ag, lojaJaAvaliada: avaliadas.has(ag.lojaId) }));
-  }
-
-  async lojasAvaliadas(usuarioId) {
-    if (!this.avaliacoes || !Number.isSafeInteger(usuarioId)) return new Set();
-    try {
-      const feitas = await this.avaliacoes.listar({ where: { usuarioId }, select: { lojaId: true } });
-      return new Set(feitas.map((a) => a.lojaId));
-    } catch (err) {
-      console.error("Não foi possível consultar as avaliações do cliente:", err.message);
-      return new Set();
-    }
+    // Cada atendimento finalizado pode ser avaliado (uma avaliação por agendamento):
+    // o botão "Avaliar" depende só de o próprio agendamento já ter avaliação.
+    return lista;
   }
 
   async disponibilidadeParaReagendar(id, tipo, ator, data) {

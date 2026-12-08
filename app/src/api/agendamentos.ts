@@ -37,7 +37,7 @@ export async function cancelarAgendamento(token: string, id: number, revisao: nu
 
 export async function avaliarLoja(
   token: string,
-  payload: { lojaId: number; nota: number; comentario: string; nomeCliente?: string }
+  payload: { lojaId: number; agendamentoId?: number; nota: number; comentario: string; nomeCliente?: string }
 ): Promise<void> {
   await api.post("/api/avaliacoes", payload, token);
 }

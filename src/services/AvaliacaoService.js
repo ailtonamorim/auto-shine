@@ -22,16 +22,17 @@ class AvaliacaoService {
     return this.avaliacoes.listarVisiveisDaLoja(lojaId);
   }
 
-  /** O cliente só avalia uma vez cada loja e depois de um atendimento finalizado nela. */
-  async criar(usuarioId, { lojaId, nota, comentario, fotoUrl, nomeCliente }) {
+  /**
+   * Uma avaliação por atendimento finalizado: o cliente que voltou à loja pode avaliar
+   * cada novo atendimento. Sem agendamentoId, usa o atendimento finalizado mais recente ainda sem avaliação.
+   */
+  async criar(usuarioId, { lojaId, agendamentoId, nota, comentario, fotoUrl, nomeCliente }) {
     if (!lojaId || !nota) throw new HttpError(400, "Loja e nota são obrigatórios.");
     if (Number(nota) < 1 || Number(nota) > 5) throw new HttpError(400, "Nota deve ser entre 1 e 5.");
     if (String(comentario || "").trim().length < 8) throw new HttpError(400, "Comentário deve ter pelo menos 8 caracteres.");
     if (!fotoAvaliacaoValida(fotoUrl)) throw new HttpError(400, "Foto deve ser uma URL http/https ou imagem PNG, JPG ou WEBP de ate 2 MB.");
     const loja = await this.lojas.buscarDisponivel(Number(lojaId), { select: { id: true } });
     if (!loja) throw new HttpError(404, "Loja não encontrada.");
-    const existente = await this.avaliacoes.buscarDoUsuarioNaLoja(Number(lojaId), usuarioId);
-    if (existente) throw new HttpError(409, "Voce ja avaliou este estabelecimento.");
     // Quem denunciou a loja não a avalia enquanto a denúncia estiver em andamento:
     // a mesma reclamação não vira também uma nota ruim. Concluída a denúncia, a avaliação volta a valer.
     if (this.denuncias) {
@@ -42,10 +43,15 @@ class AvaliacaoService {
       if (denunciaAberta) throw new HttpError(409, "Você denunciou esta loja e a denúncia ainda está em análise. A avaliação fica liberada quando a denúncia for concluída.");
     }
     const agendamentoFinalizado = await this.agendamentos.buscarPrimeiro(
-      { lojaId: Number(lojaId), usuarioId, status: "finalizado", avaliacao: null },
+      { lojaId: Number(lojaId), usuarioId, status: "finalizado", avaliacao: null, ...(Number(agendamentoId) > 0 ? { id: Number(agendamentoId) } : {}) },
       { orderBy: { createdAt: "desc" }, select: { id: true } },
     );
-    if (!agendamentoFinalizado) throw new HttpError(403, "Voce so pode avaliar depois de ter um agendamento finalizado nesta loja.");
+    if (!agendamentoFinalizado) {
+      // Diferencia "já avaliou todos" de "nunca teve atendimento finalizado".
+      const finalizado = await this.agendamentos.buscarPrimeiro({ lojaId: Number(lojaId), usuarioId, status: "finalizado" }, { select: { id: true } });
+      if (finalizado) throw new HttpError(409, "Você já avaliou este atendimento. Cada atendimento finalizado pode ser avaliado uma vez.");
+      throw new HttpError(403, "Voce so pode avaliar depois de ter um agendamento finalizado nesta loja.");
+    }
     // A foto passa pela moderação de conteúdo e é gravada como arquivo (não fica em base64 no banco).
     const fotoModerada = fotoUrl ? await this.imagemModerada(fotoUrl, { escopo: "avaliacao", nomeArquivo: "avaliacao" }) : null;
     const avaliacao = await this.avaliacoes.criar({

@@ -180,12 +180,12 @@ test('HTTP: o cliente só vê o código depois da confirmação; o parceiro nunc
   assert.equal((await req('/agendamentos/me')).agendamentos[0].codigoRetirada,'0A0B0C');
   assert.equal((await req('/agendamentos/dono')).agendamentos[0].codigoRetirada,undefined);
 });
-test('HTTP: lojaJaAvaliada considera só as avaliações do próprio cliente',async()=>{
+test('HTTP: avaliação é por atendimento: ter avaliado a loja antes não esconde o botão do novo atendimento',async()=>{
   bookings.push(booking({status:'finalizado'}));
-  reviews.push({lojaId:1,usuarioId:2});
-  assert.equal((await req('/agendamentos/me')).agendamentos[0].lojaJaAvaliada,false,'avaliação de outro cliente não conta');
   reviews.push({lojaId:1,usuarioId:1});
-  assert.equal((await req('/agendamentos/me')).agendamentos[0].lojaJaAvaliada,true);
+  const [ag]=(await req('/agendamentos/me')).agendamentos;
+  assert.equal(ag.lojaJaAvaliada,undefined,'a lista não marca mais a loja inteira como avaliada');
+  assert.ok(!ag.avaliacao,'o atendimento novo ainda não tem avaliação');
 });
 test('HTTP: admin exige revisão e motivo, registra autor e avisa as duas partes',async()=>{
   bookings.push(booking());
